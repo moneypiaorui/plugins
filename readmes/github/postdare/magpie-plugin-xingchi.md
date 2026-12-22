@@ -14,13 +14,50 @@ magpie provider test xingchi                       # 冒烟
 magpie quota                                       # 看额度
 ```
 
-也可以把仓库克隆下来就地加载：
+也可以把仓库克隆下来就地加载。Magpie 直接加载目录时不会安装依赖，先在仓库里运行 `bun install --frozen-lockfile --ignore-scripts`（或 `npm install --ignore-scripts`），再回到上级目录：
 
 ```sh
 magpie plugin add ./magpie-plugin-xingchi
 ```
 
 之后模型以 `xingchi/gpt-5.6` 这样的 id 出现。
+
+## 同步星驰模型
+
+通过网页会话登录时（保存了 localStorage 的 access_token），插件按当前 API key 对应的
+「使用 API 密钥 → OpenCode」脚本列出完整模型和上下文/输出上限；只有普通 API key 登录时，
+保持原逻辑，读取 `/v1/models`，并用公开模板补齐规格。升级插件、切换分组或星驰调整模型后，运行：
+
+```sh
+magpie provider refresh xingchi
+```
+
+在 OpenCode 的 `/models` 中选择 `magpie/xingchi/…`。刷新会触发下文的工具能力探测。
+通过网页会话登录时无需开启额外选项。只用 API key 登录时，如需查看当前 key 未列出的模板型号，可开启 [`includeTemplateModels`](#模型)。
+
+## 生成 OpenCode 2 直连配置（可选）
+
+使用 Magpie 时无需导出。如需直接连接星驰，在已安装依赖的插件目录运行（Node.js 18+）：
+
+```sh
+node scripts/export-opencode-config.mjs --output opencode.xingchi.jsonc
+```
+
+脚本从环境变量 `XINGCHI_API_KEY` 读取密钥，未设置时在终端提示输入（不回显）。它请求
+`GET https://api.xingchiapi.com/v1/models`，按返回的文本模型匹配官网模板，默认选中第一个文本模型。
+导出时沿用已启用插件的 `modelLimits`，不发模型推理请求。请求失败、模板无法解析或没有文本模型时会报错退出。
+省略 `--output` 时输出到标准输出；指定路径时只新建文件，已有文件不会被覆盖。
+
+只想查看星驰网页列出的全部 OpenAI 模型和限额，可以直接导出模板，不需要登录，也不检查账号权限：
+
+```sh
+node scripts/export-opencode-config.mjs --template
+```
+
+将导出文件的 `providers.xingchi` 合并到项目或 `~/.config/opencode/` 下的 `opencode.json(c)`；
+如需设为默认模型，再复制顶层的 `model`。导出的配置只记录环境变量名，运行 OpenCode 的环境需提供
+同一把 `XINGCHI_API_KEY`。在 `/models` 中选择 `xingchi/…` 即可直连；直连请求不经过 Magpie 的
+轮次守护、协议改写和工具能力探测。换 key 或分组后请重新导出。
 
 ## 设置页
 
@@ -34,17 +71,19 @@ magpie plugin add ./magpie-plugin-xingchi
 拿 API key 去调会被判 `INVALID_TOKEN`（实测）。宿主每个北京日为每个已登录账号调一次
 `auth.checkin`，结果显示在账号卡片上。
 
-登录方式：`magpie plugin login xingchi` 选「**Xingchi 网页令牌（可自动签到）**」，填三项：
+登录方式：`magpie plugin login xingchi` 选「**Xingchi 网页令牌（可自动签到）**」。这会保存浏览器
+localStorage 里的网页会话（access_token / refresh_token），用于读取当前 API key 对应的
+「使用 API 密钥 → OpenCode」脚本、显示完整模型和上下文大小，并用于自动签到：
 
 | 字段 | 说明 |
 | --- | --- |
 | 网页 access_token | 浏览器登录 `xingchiapi.com` 后，`localStorage.auth_token` |
 | refresh_token（可选） | `localStorage.refresh_token`，用于自动续期 |
-| API key（必填） | 发网关请求用；签到本身不用它 |
+| API key（必填） | 发网关请求用；也用于匹配对应的使用密钥脚本 |
 
 流程：查状态 → 没签就领取；已签或重复领取按已签处理；站点没开签到活动返回 inactive；
 面板回 401 时用 refresh_token 续期一次并把新令牌写回账号，续不了就提示重新登录。
-只用 API key 登录的账号没有网页令牌，签到直接返回 inactive，不发任何请求。
+只用 API key 登录的账号没有网页会话：模型列表照常读取 `/v1/models`，签到返回 inactive。
 
 关闭自动签到（选项是整包覆盖写，按「选 UA」那节的读 → 改 → 写回改）：
 
@@ -58,11 +97,13 @@ magpie plugin options magpie-plugin-xingchi "$(echo "$opts" | jq -c '.checkinEna
 
 ## 选 UA
 
-网关按 UA 第一段放行客户端，UA 就是「用哪个客户端身份访问网关」。
+网关按 UA 放行客户端。插件默认**直接把客户端的真实 User-Agent 原样传出**；只有真实 UA 拿不到
+（例如 Magpie 翻译请求时把它改写成 `magpie/<版本>`）或被网关 `403 client_not_allowed` 拒绝时，
+才按这里的配置和默认 UA 回退。
 
 > **改插件选项前先看这条**：`magpie plugin options <插件> <json>` 是**整体覆盖写入**，不是
 > 合并；无参的 `plugin options` 也不能查询当前值（读用 `magpie plugin list --json`）。
-> 直接写 `'{"userAgent":"claude"}'` 会把 `turnGuard` / `baseUrl` 等其他字段一起清掉。
+> 直接写 `'{"userAgent":"opencode"}'` 会把 `turnGuard` / `baseUrl` 等其他字段一起清掉。
 > 正确做法是读 → 改字段 → 整体写回。
 
 ```sh
@@ -71,43 +112,56 @@ magpie plugin list --json | jq '.plugins[] | select(.spec | test("magpie-plugin-
 
 # 只改 userAgent，其余字段原样保留
 opts=$(magpie plugin list --json | jq -c '.plugins[] | select(.spec | test("magpie-plugin-xingchi")) | .options // {}')
-magpie plugin options magpie-plugin-xingchi "$(echo "$opts" | jq -c '.userAgent = "claude"')"
+magpie plugin options magpie-plugin-xingchi "$(echo "$opts" | jq -c '.userAgent = "opencode"')"
 ```
 
 可用预设：`opencode`（默认）、`claude`、`cline`、`cursor`、`omp`、`pi`、`kilo`、`roo`，
-也可以直接给完整的 UA 字符串。不选时保留上游 agent 自带的 UA（若在白名单里）。
-详见下面的「User-Agent 白名单」。
+也可以直接给完整的 UA 字符串。`userAgent` 现在作为**回退值**：客户端真实 UA 可用时优先发真实 UA，
+不配置 `userAgent` 时回退到默认的 `opencode/2.5.1`。详见下面的「User-Agent 白名单」。
 
 ## 网关限制与本插件的处理
 
 ### 1. User-Agent 白名单
 
-网关按 UA 的**第一段**（`/` 之前）判定客户端。实测规则：
+网关按 UA 的**客户端名**和**版本**判定。实测规则（2026-12-16）：
 
-- 只看第一段，版本号不参与校验（`opencode/任意版本` 都放行，`zzz/1.0` 被拒）；
-- 大小写不敏感（`OPENCODE/1.0` 与 `opencode/1.0` 都放行）；
-- 必须是 `<token>/…` 的形式，单独的 `opencode` 被拒。
+- 客户端名取 `/` 之前的第一段，大小写不敏感，必须在白名单里；必须是 `<token>/…` 的形式，
+  单独的 `opencode` 被拒；
+- 版本校验：OpenCode 要求 ≥2.5.1（实测 `2.4.0` / `2.4.5` / `2.5.0` 与所有 `1.x` 被 403，
+  `2.5.1` 起放行）；omp 要求 ≥19.0.0（`18.x` 被 403，`19.0.0` 起放行）；
+- Claude Code 跨协议一律 403（`claude-cli` / `claude-code`）。
 
 实测放行的 token：
 
-`claude-cli`、`claude-code`、`opencode`、`omp`、`pi`、`cline`、`cursor`、`trae`、
+`opencode`、`omp`、`pi`、`cline`、`cursor`、`trae`、
 `qoder`、`minis`、`zcode`、`hermes`、`hermes-agent`、`workbuddy`、
 `deepseek-harness`、`kilo-code`、`roo-code`
 
-其余（例如 Bun 默认的 `Bun/1.4.2`）返回 403：
+其余（例如 `Bun/1.4.2`、`codex`、`codex-cli`、`cursor-agent`、`opencode-cli`）返回 403：
 
 ```json
-{"error":{"code":"client_not_allowed","message":"本站仅支持编程客户端使用：…"}}
+{"error":{"code":"client_not_allowed","message":"本站 OpenAI 模型仅支持最新官方交互式编程客户端使用，请升级客户端至最新版本后重试"}}
 ```
 
-网关自报的支持列表（Codex、Kilo、Roo、Copilot、Grok）与实际放行集**不一致**：
-`codex_cli_rs`、`kilo`、`roo`、`copilot`、`grok-cli` 实测都被 403 拒绝。
+#### UA 优先级与回退
 
-#### 选 UA
+插件生成的默认提供商配置带 `passthrough: true`，让 Magpie 把 agent 的原始请求头
+（包括真实 `User-Agent`）交给插件（已有的自定义提供商配置不会被覆盖）。实际行为：
 
-UA 就是「用哪个客户端身份访问网关」，所以插件把它做成可选项。下面两条是**整体覆盖**写法的
-样子（会清掉其他选项）；要保留 `turnGuard` 等字段，按上面「选 UA」一节的读 → 改 → 写回
-写法把 `userAgent` 换成对应值：
+1. **真实 UA 优先**：请求头里的 `User-Agent` 不是 Magpie 自己写的 `magpie/<版本>`，且通过已知规则
+   （客户端名在白名单、OpenCode ≥2.5.1、omp ≥19.0.0、不是 Claude Code 跨协议）时，原样发给星驰；客户端升级后
+   插件自动跟着用新版本。
+2. **已知会被拒的直接换**：不在白名单、旧版 OpenCode、Claude Code 这几种真实 UA 在发送前就换成
+   回退 UA（`options.userAgent`，没配置则默认 `opencode/2.5.1`），不白吃一次 403。
+3. **拿不到真实 UA 时同样回退**：请求没带 UA，或 Magpie 翻译/改写请求把它换成了 `magpie/<版本>`，
+   就用配置的 `userAgent` / 默认 UA。
+4. **真实 UA 被拒时回退重试**：规则没挡住但星驰仍返回 `403 client_not_allowed` 时，先用配置的
+   `userAgent`（若与已试的不同），再用默认 UA 重试，最多各试一次（JSON 请求体和无 body 的请求都
+   可重试）；其他 403（例如非流式的 `batch_processing_not_allowed`）不会触发 UA 回退。
+
+`userAgent` 选项只影响回退，不再压过客户端真实 UA。下面两条是**整体覆盖**写法的样子
+（会清掉其他选项）；要保留 `turnGuard` 等字段，按上面「选 UA」一节的读 → 改 → 写回写法
+把 `userAgent` 换成对应值：
 
 ```sh
 # 预设名（客户端名 + 该客户端的真实版本格式）
@@ -121,24 +175,36 @@ magpie plugin options magpie-plugin-xingchi '{"userAgent":"claude-cli/2.1.327 (e
 
 | 预设 | 实际发送的 UA |
 | --- | --- |
-| `opencode`（默认） | `opencode/1.19.6` |
+| `opencode`（默认） | `opencode/2.5.1` |
 | `claude` | `claude-cli/2.1.327 (external, cli)` |
 | `cline` | `Cline/3.0.74` |
 | `cursor` | `Cursor/1.0.3` |
-| `omp` | `omp/18.22.2` |
+| `omp` | `omp/19.7.0` |
 | `pi` | `pi/1.5.2 (darwin; node; arm64)` |
 | `kilo` | `kilo-code/7.8.27` |
 | `roo` | `Roo-Code/3.0.0` |
 
 每个预设的客户端名和版本号都取自该客户端自己（npm 上的当前版本 /
-客户端自己的 UA 构造代码），不是随手编的。
+客户端自己的 UA 构造代码）。**版本要跟着网关的白名单走**：实测 2026-12-16 起
+OpenCode 要求 ≥2.5.1，所以默认写 `opencode/2.5.1`（GitHub `anomalyco/opencode` 最新 release）。
 
-不选时的行为：
+网关**按"客户端名 + 版本"放行**，实测（同一把 key、同一模型；真实客户端 UA 现在会先原样尝试，
+被拒后才走上面的回退）：
 
-- 上游 agent 自带的 UA 若在白名单里就**原样保留**（例如 Claude Code 的
-  `claude-cli/2.1.327 (external, cli)`），网关看到的仍是真实客户端；
-- 否则替换成默认的 `opencode/1.19.6`；
-- 若选中的 UA 被网关 403 拒绝（`client_not_allowed`），插件自动用默认 UA 重试一次。
+| UA | 结果（2026-12-16） |
+| --- | --- |
+| `opencode/1.19.6`、`2.4.0`、`2.4.5`、`2.5.0` | 403 `client_not_allowed` |
+| `opencode/2.5.1` 及以上（实测到 `3.0.0`） | 通过 UA 检查 |
+| `omp/18.22.2`、`18.99.0` | 403 `client_not_allowed` |
+| `omp/19.0.0` 及以上 | 通过 UA 检查 |
+| `claude-cli/2.1.327 (external, cli)`、`claude-code/…` | 403（不支持 Claude Code 跨协议） |
+| `pi/1.5.2`、`Cline/3.0.74`、`Cursor/1.0.3`、`kilo-code/7.8.27`、`Roo-Code/3.0.0` | 通过 UA 检查 |
+
+探测时（2026-12-16）网关上游恰好全部返回 `503 Service temporarily unavailable`，
+所以表中"通过 UA 检查"指不再返回 `403 client_not_allowed`。
+
+所以 `claude` 预设现在会被拒——选中它也没关系，403 回退会自动换成默认 UA 重试。
+`opencode` 模式下不必手动追版本号：直接使用客户端真实 UA，只有拿不到或被拒时才回退到预设/默认值。
 
 ### 2. Responses 协议
 
@@ -272,10 +338,10 @@ magpie plugin options magpie-plugin-xingchi "$(echo "$opts" | jq -c '.turnGuard 
 
 网关按模型分上游账号池，**池子会变**：
 
-- `/v1/models` 只列出这个账号池现在真能用的模型。清单之外的模型会报
+- `/v1/models` 是网关当前返回的账号模型清单；清单之外的模型可能会报
   `Model "x" is not supported by any configured account in this group`。
-  插件的 `provider.models` 钩子以这个实时清单为准，静态清单只用来补名字和
-  上下文/输出上限。
+  只用 API key 登录时插件以此为准；通过网页会话登录时改用当前 API key 对应的网页 OpenCode 脚本。
+- 插件按模型 ID 匹配官网模板。网关先上线、模板还没有的文本模型也会保留。
 - **能不能带工具调用，取决于该模型当前被路由到哪个上游账号**，也会变。
   同一个 `gpt-6.1-sol`：某天带工具被拒（`requires Responses for tool calls;
   this account only supports Chat Completions`），另一天又正常。
@@ -288,6 +354,9 @@ magpie plugin options magpie-plugin-xingchi "$(echo "$opts" | jq -c '.turnGuard 
 | 2xx | 支持工具 |
 | 明确说不支持工具（`only supports Chat Completions` 等） | 不支持，`tool_call: false` |
 | 限流 / 5xx / 模型不在池子里 / 网络问题 | **没测出来**，保留原值，不当成不支持 |
+
+探测请求带 `stream: true`：网关（至少一次实测）会对非流式请求回
+`403 batch_processing_not_allowed`（"仅支持流式交互编程"），不带 stream 会让探测全部失效。
 
 探测用 `tool_choice` 强制调用：只带 `tools` 而不强制时，模型可以走纯文本回答，
 网关的通道检查就不会触发（实测 `tool_choice: none` 在不支持工具的通道上也通过，
@@ -303,6 +372,9 @@ magpie plugin options magpie-plugin-xingchi "$(echo "$opts" | jq -c '.turnGuard 
 - 推理：`reasoning.effort`（Responses）与 `reasoning_effort`（chat）接受
   `minimal / low / medium / high / xhigh / max`。
 - 流式：Responses 返回标准 `response.*` SSE 事件；chat 返回标准 `chat.completion.chunk`。
+- 流式要求：实测过一次非流式请求被拒（`403 batch_processing_not_allowed`，「仅支持流式交互
+  编程」），但同一脚本下一轮又放行了——规则不稳定。插件的探测一律用 `stream: true`；
+  客户端自己的请求仍由宿主决定是否流式。
 - 限流：`Upstream rate limit exceeded`、`Service temporarily unavailable`
   是上游账号的配额与抖动，与协议无关；换个模型或过一会儿就好。
 - 上下文：实测 gpt-5.6 接受 600k+ token 的输入（网关不截断）。
@@ -311,12 +383,36 @@ magpie plugin options magpie-plugin-xingchi "$(echo "$opts" | jq -c '.turnGuard 
 
 ## 模型
 
-登录后插件拉网关的**实时清单**（`/v1/models`），只列出这个账号池现在真能用的文本模型；
-图片模型（`gpt-image-*`）过滤掉。
+星驰网页在浏览器内生成 OpenCode 配置。插件从 `https://xingchiapi.com/` 发现当前页面资源，
+用 Acorn 静态解析「使用 API 密钥 → OpenCode」的模型表。通过网页会话登录时，
+先按当前 API key 查询其所属分组，再使用对应 OpenAI 脚本的模型列表和上下文/输出上限。
+网页会话只发给星驰面板 API，不会发给公开模板或 `/v1/models`。
 
-静态兜底清单里有 16 个 id 及其上下文/输出上限（取 omp 内置目录里同名 id 的值：
-`gpt-5.6-*`、`gpt-6-*` 为 272000/128000，`gpt-6.1-*` 为 500000/128000，目录里没有的
-用通用默认 128000/32768），只用来给实时清单补名字和上限。
+- **通过网页会话登录（access_token）**：当前 key 属于 OpenAI 分组时，直接列出「使用 API 密钥 → OpenCode」
+  脚本中的全部文本模型及其上下文/输出上限，不再与 `/v1/models` 取交集；这正是网页配置会显示的模型集合。
+- **只用 API key 登录**：保持原逻辑，只列出当前 key 的 `/v1/models` 返回的文本模型，过滤图片等非文本模型。
+- 网页会话无效、找不到当前 key、当前分组不是 OpenAI，或网页脚本读取失败时，安全退回 `/v1/models`。
+- `includeTemplateModels: true` 在原逻辑下额外列出官网模板里有、当前 key 未列出的模型，名称标记为「仅模板」。
+  插件不对这些额外型号发工具探测请求，手动选用时网关仍可能拒绝。
+- 插件在内存中缓存公开模板 15 分钟，宿主显式刷新时重新获取。网站不可用或改版导致解析失败时，
+  优先沿用本次运行中上次成功的模板。没有对应规格时使用网关返回的限额；仍未知时采用
+  128,000 总上下文、32,768 输出的保守默认值。账号列表请求失败时由 Magpie 保留上次清单。
+- `modelLimits` 手动指定的字段优先。默认传递总窗口和输出上限；Magpie 会把显式设置的 `input` 作为 OpenCode 的窗口。
+
+以下示例同时开启完整模板显示和自定义限额。按需将对应字段合并到 Magpie 插件选项中（命令行写回注意保留其他选项，见「选 UA」）：
+
+```json
+{
+  "includeTemplateModels": true,
+  "modelLimits": {
+    "example-model": { "context": 500000, "output": 64000 },
+    "custom-coder": { "context": 200000, "input": 160000, "output": 32000 }
+  }
+}
+```
+
+各字段均为正整数，`output` 必须小于 `context`。仅在需要限制输入时设置 `input`，并满足 `input + output <= context`。
+修改后重新获取模型清单。这些值影响客户端的上下文预算和自动压缩，不会改变星驰的模型权限或网关轮次限制。
 
 工具能力由实测决定（见「按模型的上游通道」），不写死在清单里。
 
@@ -328,6 +424,6 @@ magpie plugin options magpie-plugin-xingchi "$(echo "$opts" | jq -c '.turnGuard 
 ## 自行测试
 
 ```sh
-bun test                                        # 单元：UA 选择、请求体改写、轮次折叠、能力探测分类
+bun test                                        # 离线单元测试，含模板解析、模型合并与配置导出
 XINGCHI_API_KEY=sk-… bun run scripts/smoke.mjs   # 打真实网关
 ```

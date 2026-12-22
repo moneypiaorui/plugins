@@ -1,10 +1,12 @@
 # Melete for Magpie
 
+**Melete 2026.12.21 · Prisma Max**
+
 [简体中文](README.zh-CN.md) · English · [Español](README.es.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Русский](README.ru.md) · [Português](README.pt.md)
 
 Reflect on how you work with AI. After installing, open Melete Debrief in the Magpie sidebar.
 
-The interface and in-app changelog are available in nine languages, including Korean (한국어).
+The interface and in-app changelog are available in nine languages.
 
 **In your AI agent chat, say**
 
@@ -12,11 +14,11 @@ The interface and in-app changelog are available in nine languages, including Ko
 Help me install magpie-plugin-melete from npm for Magpie.
 ```
 
-**Four editions**
+**Choose your Melete**
 
-[Melete Skill](https://github.com/yancanny/melete-skill) · [Melete for DSH](https://github.com/yancanny/dsh-plugin-melete) · [Melete for Magpie](https://github.com/yancanny/magpie-plugin-melete) · [Melete for Antigravity](https://github.com/yancanny/agy-plugin-melete)
+[Melete Skill](https://github.com/yancanny/melete-skill) · [Melete for DSH](https://github.com/yancanny/dsh-plugin-melete) · [Melete for Magpie](https://github.com/yancanny/magpie-plugin-melete) · [Melete for Antigravity](https://github.com/yancanny/agy-plugin-melete) · [Melete Desktop](https://github.com/yancanny/chatgpt-plugin-melete)
 
-All four editions share the four-mirror framework: how you use AI, how AI performed, social interaction, and self-observation.
+All editions share the four-mirror framework: how you use AI, how AI performed, social interaction, and self-observation.
 
 ### Fictional example
 
@@ -44,13 +46,14 @@ Node.js 24+ is required; Magpie's plugin host runs Bun. Tested on macOS with Mag
 
 ## Compare Melete versions
 
-All four versions share the same four-mirror framework (how you use AI, how AI performed, social interaction, and self-observation). They mainly differ in **where they run and which histories they read**:
+All versions share the same four-mirror framework (how you use AI, how AI performed, social interaction, and self-observation). They mainly differ in **where they run and which histories they read**:
 
 | Version | How to use it | What history it reads | Interface & highlights | Best for |
 |---|---|---|---|---|
 | [Melete Skill](https://github.com/yancanny/melete-skill) | Drop it into any AI tool that supports Skills (or upload the guide to web chat) and ask for a review | Records from multiple AI tools (DSH, Claude Code, Codex, WorkBuddy), uploaded export files, or current chat memory | No separate UI — delivers the review in chat with local PNGs where supported, then offers interactive HTML | People who use several AI tools or want to try Melete right inside chat |
 | [Melete for DSH](https://github.com/yancanny/dsh-plugin-melete) | Enable it in DSH Plugins and open **Debrief** in the sidebar | DSH local history only | **Full-featured reference**: shared 8-civilization UI, Time Capsule, Voices stream, method library, 9 languages, unified PNG & interactive HTML export, plus **tool & plugin usage stats** | Daily DSH users who want the richest visual experience and tool-usage insights |
 | [Melete for Antigravity](https://github.com/yancanny/agy-plugin-melete) | Type `/melete` in Antigravity (or add the optional local helper for a fixed sidebar button) | Antigravity local history only | Same shared 8-civilization UI as DSH; **runs an on-device model offline by default**, and only sends redacted summaries to a cloud model (with file tools locked) if you explicitly turn cloud mode on | Antigravity users who want the full UI while keeping strict control over offline vs. cloud processing |
+| [Melete Desktop preview](https://github.com/yancanny/chatgpt-plugin-melete) | Install in Codex and ask to open Melete | Selected material in this conversation | Uses the host model and exports only the first three domains. Desktop panels in Work and Codex await verification | Reviewing one selected exchange |
 | [Melete for Magpie](https://github.com/yancanny/magpie-plugin-melete) | Install in Magpie and open **Melete Debrief** in the sidebar | DSH and Codex (**can select both for a joint review**) | Same shared 8-civilization UI and 9 languages; **each AI reads only its own history in isolation**, and source badges are re-verified when combined | People who use both DSH and Codex and want a combined cross-agent review |
 
 ## Data and model processing
@@ -74,4 +77,4 @@ Shares the full 8-civilization Melete interface with DSH and Antigravity, suppor
 
 Run `npm test` for automated tests. `node test/real-runtime.mjs dsh` and `node test/real-runtime.mjs codex` use synthetic histories but call real agents and models and consume quota.
 
-Code: Apache-2.0. The bundled Melete Lens: CC BY 4.0; see [LICENSE](LICENSE) and [NOTICE](NOTICE). This is an early version; community listing is pending.
+Code: starting from v0.4.0, Melete author-owned code switched from Apache-2.0 to **MITNC-1.0** (custom source-available license, `LicenseRef-MITNC-1.0`, see [LICENSE](LICENSE)). Prior external contributions (`Clever530`) remain under Apache-2.0 (see [LICENSE-APACHE-2.0](LICENSE-APACHE-2.0) and [NOTICE](NOTICE)), and prior Apache-2.0 releases (`<= v0.3.8`) retain their original authorization. The bundled Melete Lens remains CC BY 4.0; see [NOTICE](NOTICE) for bundled React (MIT) and background photo attributions. This is an early version; community listing is pending.

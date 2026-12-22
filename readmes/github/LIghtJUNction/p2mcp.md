@@ -1,7 +1,7 @@
 # p2mcp
 
 <!-- readmeter:views -->
-![README](https://github.com/LIghtJUNction/gh-readmeter/releases/download/portfolio-readmeters/repo-1484999208.gif)![README views (estimated)](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.github.com%2Frepos%2FLIghtJUNction%2Fgh-readmeter%2Freleases%2Fassets%2F872076477&query=%24.download_count&label=README%20%E6%9F%A5%E7%9C%8B%E6%AC%A1%E6%95%B0%EF%BC%88%E4%BC%B0%E7%AE%97%EF%BC%89&style=flat-square&labelColor=24292f&color=087f70)
+![README](https://github.com/LIghtJUNction/gh-readmeter/releases/download/portfolio-readmeters/repo-1484999208.gif)![README views (estimated)](https://img.shields.io/github/downloads/LIghtJUNction/gh-readmeter/portfolio-readmeters/repo-1484999208.gif.svg?label=README+%E6%9F%A5%E7%9C%8B%E6%AC%A1%E6%95%B0%EF%BC%88%E4%BC%B0%E7%AE%97%EF%BC%89&style=flat-square&labelColor=24292f&color=087f70&displayAssetName=false)
 <!-- /readmeter:views -->
 
 English · [简体中文](README.zh-CN.md)
@@ -182,6 +182,22 @@ To add a harness, set `program` and optionally `default_api` in `[harnesses.NAME
 The wrapper reads `~/.config/p2mcp/p2mcp.toml` by default and also supports `XDG_CONFIG_HOME` and `p2mcp --config FILE wrap NAME`. See the complete Codex launch options, Claude environment cleanup, and model catalogs in the [example configuration](p2mcp.example.toml).
 
 ## Connect through SSMCP
+
+### Use the SSMCP plugin preset
+
+On a publisher running a build of SSMCP that includes the [plugin manager](https://github.com/LIghtJUNction/ssmcp/blob/main/docs/plugins.md), the official `p2mcp` preset is available for a separately running, unauthenticated MCP listener at `http://127.0.0.1:7330/mcp`. It creates a managed fragment in the SSMCP configuration's sibling `.d` directory and publishes `/p2mcp` through the normal global mounts.
+
+```bash
+ssmcp plugin search p2mcp
+ssmcp plugin inspect p2mcp
+ssmcp plugin install p2mcp
+ssmcp plugin enable p2mcp --yes
+ssmcp shell 'ls /p2mcp'
+```
+
+Use the same `-F FILE` prefix for those SSMCP commands if you publish from an explicitly selected configuration. The preset does not start p2mcp or a coding harness, install software, sign in, or grant new relay permissions. For an authentication-enabled listener, a non-default port, or only one selected relay/host, use the existing host-specific installer below instead. Do not install the preset alongside an existing `/p2mcp` mount: the manager rejects collisions and leaves your old port, token environment reference, and host mounts unchanged. If you elect to migrate, first back up and review the existing configuration, and retain the host-specific method whenever it is needed.
+
+### Host-specific installer (custom endpoint and authentication)
 
 `install ssmcp` registers p2mcp's local HTTP MCP endpoint as an SSMCP resource and mounts it at `/p2mcp` for a specific host. The command reads the `[mcp]` listener address and port and merges the resource and mount into the SSMCP configuration. Use the respective commands or services for startup, authentication, and process management.
 

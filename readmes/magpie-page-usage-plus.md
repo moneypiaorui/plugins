@@ -1,16 +1,18 @@
-# 用量速览Pro · magpie-page-usage-plus
+# 用量速览Pro
 
-![用量预览，展示 30 天用量、环比、模型明细、调用趋势、工具用量和年度 Token 热力图](docs/screenshots/usage-overview.png)
+多渠道、多账号、多模型统一可视化看板，Token 花在哪、工具用了多少、费用多少、额度还剩多少，一目了然
+
+![用量预览，展示 30 天用量、模型明细、调用趋势、用量占比、工具用量和年度 Token 热力图](docs/screenshots/usage-overview.png)
 
 ![渠道余额，展示订阅剩余比例与重置时间、API Key 原币余额、Tavily 积分和缺少读数的原因](docs/screenshots/channel-balances.png)
 
-*两张截图均由当前界面使用示例数据渲染。*
-
-在 Magpie 的一个侧栏入口查看 **调用、Token、费用和渠道剩余额度**。
+[用量预览截图](https://github.com/caigg188/magpie-page-usage-plus/blob/main/docs/screenshots/usage-overview.png) · [渠道余额截图](https://github.com/caigg188/magpie-page-usage-plus/blob/main/docs/screenshots/channel-balances.png)（均使用示例数据）
 
 ## 核心功能
 
 - **用量预览**覆盖今天、近 7 天和近 30 天。查看调用和 Token 的趋势与环比，以及费用、耗时和输出速度。明细可按模型、Agent、供应商、账号、搜索、生图和 MCP 查看。
+- **用量占比**默认按 Token 排序，可切换为请求次数。环图合并不同供应商的同名模型。模型、Agent、供应商和账号明细在所选指标下方显示区间占比，搜索与生图分别按各自的总调用次数计算。
+- **生图明细**展示成功率、平均耗时、分布和趋势。悬停分段条或图例可查看渠道用了哪些模型，切换到模型后可反查各渠道的调用次数。
 - **年度 Token 热力图**按天显示输入、输出和缓存用量。可切换年份与色阶，也可以将缓存计入日汇总。
 - **渠道余额**按供应商归组，显示订阅和套餐的剩余比例与重置时间、支持查询的 API Key 原币余额，以及 Tavily 积分。可点开账号查看近 7 天或 30 天的历史趋势。缺少读数的项目集中列出原因。
 
@@ -47,13 +49,15 @@ magpie plugin add npm:magpie-page-usage-plus
 
 | 选项 | 默认值 | 用途 |
 | --- | --- | --- |
-| `port` | `3486` | 插件的本地服务端口。端口占用时可换成其他空闲端口。 |
+| `port` | `3546` | 插件的本地服务端口。端口占用时可换成其他空闲端口。 |
 | `annualCacheDir` | 空字符串 | 年度日汇总的缓存目录。默认使用 `$XDG_CACHE_HOME/magpie-page-usage-plus`，未设置时使用 `~/.cache/magpie-page-usage-plus`。自定义路径须为绝对路径，父目录须已存在。 |
+
+从 0.1.9 起，默认端口改为 `3546`，避开 Agent Console 使用的 `3486`。已手动设置的端口继续生效。如果两个插件都指定了 `3486`，请将其中一个改为空闲端口。
 
 ## 开发
 
 - 在仓库根目录运行 `magpie plugin add "$PWD"`，可在 Magpie 中加载本地版本。
-- 运行 `npm start` 启动本地服务，可直接在浏览器查看界面。 [用量预览](http://127.0.0.1:3486/?lang=zh&theme=light)
+- 运行 `npm start` 启动本地服务，可直接在浏览器查看界面。 [用量预览](http://127.0.0.1:3546/?lang=zh&theme=light)
 - 运行 `npm test` 检查数据聚合和界面逻辑。
 
 [早期设计记录](DESIGN.md) · [维护者发版指南](docs/releasing.md)

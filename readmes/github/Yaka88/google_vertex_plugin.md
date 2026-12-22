@@ -135,7 +135,7 @@ These go in the `gcp-ai` provider's `options` or the plugin's options (the provi
 | `VERTEX_CHROME_GAP` | `0` seconds between one process closing Chrome and the next opening the profile |
 | `VERTEX_CREDITS_CACHE_TTL` | `300` seconds |
 | `VERTEX_CREDITS_FAILURE_TTL` | `1200` seconds for other errors, also used for expired sessions on hosts without a retry button |
-| `VERTEX_CREDITS_TRANSIENT_TTL` | `900` seconds before retrying a network or Chrome failure, doubling up to four hours by default |
+| `VERTEX_CREDITS_TRANSIENT_TTL` | `60` seconds before retrying a network or Chrome failure, doubling up to four hours by default |
 | `VERTEX_MODELS_CACHE_TTL` | `21600` seconds (6 hours) |
 
 A machine-wide `CLOUDSDK_CONFIG` is never read. It would point every account at one ADC, and a sign-in there would overwrite credentials the plugin didn't write; the plugin only uses its own `<config>/gcp-ai/adc-<account>` directories.
@@ -148,7 +148,16 @@ The plugin asks Google for your model list with your credentials, sends inferenc
 
 The plugin's development history is at [github.com/Yaka88/google_vertex_plugin](https://github.com/Yaka88/google_vertex_plugin); releases are served from this repository.
 
-- **0.2.7** — The official 0.2.6 and 0.2.7 are merged in: a failed `gcloud` call reports its exit code and a known reason and never echoes its output, and an expired Console session pauses credit reads until **Retry credits** or a new sign-in. The fork's own credits fixes are kept: the page is read again after the Console reloads it, and a trial account counts its welcome credit but not a monthly benefit.
+- **0.2.14** — Adds credits reload retry, trial-only welcome balance, and Gemini 4 / Helium thinkingLevel support.
+- **0.2.13** — Adds an opt-in external credits bridge command.
+- **0.2.12** — Waits for a busy `DevToolsActivePort` file on Windows instead of failing Chromium launch.
+- **0.2.11** — Supports an external Chromium instance with isolated session recovery for Console credits.
+- **0.2.10** — A Google account removed in Magpie can be signed in again.
+- **0.2.9** — Uses the shared Chromium runtime for Google Cloud credit reads.
+- **0.2.8** — Repairs tool schemas with circular `$ref` loops before sending requests.
+- **0.2.7** — An expired Console session pauses credit reads until **Retry credits** or a new sign-in.
+- **0.2.6** — A failed `gcloud` call reports its exit code and a known reason without echoing its output.
+- **0.2.5** — OpenCode 2 keeps the account's last model list when a refresh fails.
 - **0.2.4** — The credits page is read again after the Console reloads it, and a trial account counts its welcome credit but not a monthly benefit.
 - **0.2.3** — A Linux zombie process no longer holds the plugin's profile lock.
 - **0.2.2** — A 401 is retried with a fresh token without buffering every response body.

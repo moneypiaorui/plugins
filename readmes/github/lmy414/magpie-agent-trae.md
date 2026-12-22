@@ -36,7 +36,9 @@
 
 ## 兼容性与双通道验证
 
-插件以只读方式扫描 Trae CN 的原生库，再用 AES-256-GCM 编码本地桥接令牌和空 SK。Windows 3.4.33 从 `harness.dll` 读取全部参数。旧版 Windows 还使用 `ai_agent.dll`，macOS 使用 `libharness.dylib` 和 `libai_agent.dylib`。编码参数仅在运行时读取。
+插件以只读方式扫描 Trae CN 的原生库，再用 AES-256-GCM 编码本地桥接令牌和空 SK。Windows 3.4.33、3.4.37 和 3.4.38 从 `harness.dll` 读取全部参数。旧版 Windows 还使用 `ai_agent.dll`。编码参数仅在运行时读取。
+
+macOS 版 Trae CN 3.4.32 和 3.4.38 只需 `libharness.dylib`。插件按已安装的 Trae 库识别架构。旧版随附 `libai_agent.dylib` 时，插件会同时检查两个库。
 
 凭据验证分两条通道，二者都会在写入云端之前完成。
 
@@ -55,14 +57,18 @@
 | Windows 3.4.25 | 2.3.108162 | 已验证 4 个现有模型的后台同步和 Trae 账户目录回读 |
 | Windows 3.4.28 | 2.3.110868 | 已核验双 DLL SHA-256、本地登录会话读取、4 个现有模型目录回读及 `ak` 密文解密 |
 | Windows 3.4.33 | 2.3.116726 | 已核验单 DLL SHA-256、原生编码结果、本地凭据解密及账户目录只读查询 |
+| Windows 3.4.37 | 2.3.118797 | 已核验单 DLL SHA-256、空目录验证、模型菜单和断线后重试 DeepSeek 对话 |
+| Windows 3.4.38 | 2.3.119685 | 已核验单 DLL SHA-256、账户目录和 DeepSeek 流式对话 |
 | macOS 3.4.20 | — | 审阅者验证模型新增和移除，确认客户端文件未改动，应用代码签名仍有效 |
 | macOS 3.4.28 | — | 已核验双 dylib SHA-256、凭据派生、4 个现有模型目录回读及一次对话请求 |
+| macOS 3.4.32 | — | 按 `libharness.dylib` 的 SHA-256 核验构建。自动化测试覆盖单库解析和严格模式下的安装识别 |
+| macOS 3.4.38 | 2.3.119685 | 已核验 Apple Silicon 和 Intel 官方包的库指纹，并与同版 Windows 双向验证桥接标记和空 SK。未在 Mac 上实测登录后的模型菜单和对话 |
 
 macOS 只对标准安装启用原生同步，即 `/Applications/Trae CN.app` 或 `~/Applications/Trae CN.app`。其他位置的 macOS 安装走手动接入。
 
 ### 通道 2 的三步确认
 
-1. 检查库中的结构。双库布局要求两个库的参数互相印证。Windows 单库布局要求 `harness.dll` 同时包含密钥材料和唯一可识别的 AAD 指令序列。
+1. 检查库中的结构。双库布局要求两个库的参数互相印证。Windows 单库布局要求 `harness.dll` 同时包含密钥材料和唯一可识别的 AAD 指令序列。macOS 单库布局要求 `libharness.dylib` 中的两个标记之间只有一组符合格式的参数。
 2. 对账户目录已有的 `ak` 做认证解密。一条通过即可验证当前构建的参数。
 3. 新增模型后读回目录，确认保存的 `ak` 可解为本地桥接令牌。
 
@@ -70,7 +76,7 @@ macOS 只对标准安装启用原生同步，即 `/Applications/Trae CN.app` 或
 
 | 场景 | 行为 |
 | --- | --- |
-| 账户里已有 `ak`，但都无法解密 | 抛出 `trae_credential_key_unverified`，不写入任何模型 |
+| 通用通道需要用已有 `ak` 验证，但都无法解密 | 抛出 `trae_credential_key_unverified`，不写入任何模型 |
 | 双库构建的账户目录为空，且允许临时写入 | 以 `empty_catalog_provisional` 模式写入。首个模型回读成功后记录构建 |
 | 未核验的单库构建缺少已有 `ak`，或双库构建禁止临时写入 | 抛出 `trae_credential_empty_catalog_unverified`，不写入模型 |
 | 通用通道核验通过 | 将构建指纹写入 `~/.config/magpie-trae/verified-builds.json` |
@@ -88,7 +94,7 @@ macOS 只对标准安装启用原生同步，即 `/Applications/Trae CN.app` 或
 先安装并登录 Trae CN，在 Magpie 中配置可用模型，然后从 GitHub Release 安装插件：
 
 ```sh
-magpie plugin add "github:lmy414/magpie-agent-trae#v0.4.4"
+magpie plugin add "github:lmy414/magpie-agent-trae#v0.4.7"
 ```
 
 ### 版本检查与手动升级
@@ -106,9 +112,9 @@ magpie-trae update           # 检查并交给 Magpie 安装最新 Release 标�
 
 | 方式 | 命令 | 用途 |
 | --- | --- | --- |
-| GitHub Release | `magpie plugin add "github:lmy414/magpie-agent-trae#v0.4.4"` | 默认方式，安装正式发布版本 |
+| GitHub Release | `magpie plugin add "github:lmy414/magpie-agent-trae#v0.4.7"` | 默认方式，安装正式发布版本 |
 | 跟踪主分支 | `magpie plugin add "github:lmy414/magpie-agent-trae"` | 跟随 `main` 分支，可配合 `magpie plugin update` 拉取最新提交 |
-| 离线包 | 下载 `magpie-agent-trae-0.4.4.tgz`，校验 SHA-256 后解压，在 `package` 目录运行 `magpie plugin add .` | 无网络环境 |
+| 离线包 | 下载 `magpie-agent-trae-0.4.7.tgz`，校验 SHA-256 后解压，在 `package` 目录运行 `magpie plugin add .` | 无网络环境 |
 
 发布页提供 `.tgz` 和 `SHA256SUMS.txt`：[Releases](https://github.com/lmy414/magpie-agent-trae/releases)
 
@@ -152,7 +158,7 @@ TraeWork 仍由 Trae 云端编排会话。模型请求通过 Trae 原生反向�
 
 同步器每 5 秒检查连接配置。配置不变时，每 60 秒重新核对 Trae 账户中的模型目录。接口响应和回读确认也需要时间，检查间隔不等于同步耗时。
 
-每次写入前先记录待完成操作，调用接口后回读确认。若响应丢失，下次同步先查询目录，再决定是否重试。移除模型或断开时，只处理日志记录的模型。用户在 Trae 中改过的条目会保留，并报告 `model_edited_in_trae`。账号变化后，插件停止使用旧账号的日志。
+每次写入前先记录待完成操作，调用接口后回读确认。若响应丢失，下次同步先查询目录，再决定是否重试。移除模型或断开时，只处理当前账号日志记录的模型。用户在 Trae 中改过的条目会保留，并报告 `model_edited_in_trae`。账号变化时，插件先把旧账号的日志原子归档为 `managed-models.<accountHash>.json`，再加载新账号自己的归档日志或创建空日志。新账号会正常同步，断开时即使新账号没有日志也会进入 `disconnected`，绝不会把旧账号的 ID、条目或快照用于新账号。日后切回旧账号且仍处于断开状态时，插件会自动恢复该账号的归档日志并撤回孤儿条目，完成后清理归档。
 
 ## 配置与环境变量
 
@@ -198,6 +204,7 @@ macOS 上还可以用 `TRAE_CN_APP_ROOT` 指向应用资源目录。
 | `magpie-trae update [--check]` | 检查 GitHub Releases；不加 `--check` 时交给 `magpie plugin add` 安装最新 Release |
 | `magpie-trae serve` | 只启动桥接，不启用原生同步，用于排查 |
 | `magpie-trae restore-client` | 仅清理 0.3.x 在 Windows 上留下的客户端加载语句 |
+| `magpie-trae reset-journal` | 将当前活动日志归档为账号隔离备份，清除卡住的同步状态并从空日志重新开始 |
 
 `update` 输出 JSON。`action` 取值：`checked`、`up_to_date`、`updated`、`failed`、`error`。仅 `failed` 和 `error` 会把退出码设为 1。安装失败时附带可手动执行的 `hint`。
 
@@ -205,10 +212,17 @@ macOS 上还可以用 `TRAE_CN_APP_ROOT` 指向应用资源目录。
 
 运行 `magpie-trae status` 查看桥接与同步状态，运行 `magpie-trae models` 查看模型。`~` 指当前用户主目录，Windows 上对应 `%USERPROFILE%`。
 
+如果 Trae 报 `4028`，请展开错误详情。`sync.state` 为 `synced` 只表示目录已同步。在 Trae 发消息前后各查一次 `http://127.0.0.1:3498/health`，对比 `received` 和 `lastInbound`。
+
+- `-102` 表示连接遭拒。确认 Magpie 在运行，且 Trae 使用的端口与插件一致。插件进程仍在运行时，监听意外关闭后会自动重试。若 `status` 仍报 `bridge_connection_refused`，请重启 Magpie。若报 `bridge_port_in_use`，请检查端口占用。
+- 如果 `received` 没有增加，请检查 Trae 所在环境能否访问本机桥接。远程环境的 `127.0.0.1` 指向该环境自身。
+- 如果本次请求返回 `401 local_auth_invalid`，请重新选择同步的模型。手动配置时使用 `magpie-trae setup` 输出的桥接标记。请勿将 Magpie 网关密钥填入 Trae。
+
 | 文件 | 位置 | 内容 |
 | --- | --- | --- |
 | 连接信息 | `~/.config/magpie-trae/connection.json` | Magpie 网关地址、密钥和所选模型，可能含凭据 |
-| 模型恢复日志 | `~/.config/magpie-trae/managed-models.json` | 同步日志，断开时用于撤回，可能含凭据 |
+| 模型恢复日志 | `~/.config/magpie-trae/managed-models.json` | 当前登录账号的活动同步日志，断开时用于撤回，可能含凭据 |
+| 账号归档日志 | `~/.config/magpie-trae/managed-models.<accountHash>.json` | 按 64 位小写账号哈希隔离保存的旧账号日志，用于日后切回账号时撤回云端孤儿条目，可能含凭据 |
 | 同步状态 | `~/.config/magpie-trae/sync-status.json` | 状态、模型数、错误代码、`trust` 通道 |
 | 凭据缓存 | `~/.config/magpie-trae/local-credential.json` | 本机编码后的桥接令牌，绑定当前构建 |
 | 构建核验缓存 | `~/.config/magpie-trae/verified-builds.json` | 库布局、SHA-256 和核验时间 |
@@ -226,7 +240,9 @@ macOS 上还可以用 `TRAE_CN_APP_ROOT` 指向应用资源目录。
 | `trae_credential_profile_unknown` | 原生库缺少可识别的编码结构，或双库交叉校验失败 | 确认安装完整并升级插件 |
 | `trae_credential_self_check_failed` | 编码后无法解回原值 | 升级插件并反馈日志 |
 | `model_edited_in_trae` | 条目在 Trae 中被手动修改 | 插件保留该条目，不再覆盖 |
-| `trae_account_changed` | 登录账号与恢复日志不一致 | 插件停止使用旧账号日志；确认账号后重新同步 |
+| `trae_account_changed` | 检测到旧版活动日志属于其他登录账号 | 插件会自动归档旧日志并加载当前账号的归档。若需要立即清除当前活动日志，运行 `magpie-trae reset-journal` |
+| `sync_account_invalid` | 登录账号或日志中的账号哈希不是 64 位小写十六进制 | 插件拒绝读写云端，检查日志文件并使用 `magpie-trae reset-journal` 归档 |
+| `sync_journal_account_mismatch` | 归档文件名与日志内容的账号哈希不一致 | 插件拒绝使用该归档，修复或移走异常文件后重试 |
 | `trae_journal_scope_changed` | 企业租户或 API 域发生变化 | 切回原环境完成撤回，或先断开再重连 |
 
 报告问题时，提供插件和 Trae 的版本、错误代码和已移除凭据的状态信息。连接信息和恢复日志可能包含凭据，请勿上传。
@@ -234,7 +250,8 @@ macOS 上还可以用 `TRAE_CN_APP_ROOT` 指向应用资源目录。
 ## 回滚、卸载与旧版清理
 
 - 手动接入：在 Magpie 关闭 Trae 接入，再到 Trae 的“设置 → 模型”移除不再使用的手动条目，然后卸载插件。
-- 自动同步：在 Magpie 关闭 Trae 接入，等同步状态变为 `disconnected` 后再卸载。撤回完成前保留 `managed-models.json`。
+- 自动同步：在 Magpie 关闭 Trae 接入，等同步状态变为 `disconnected` 后再卸载。撤回完成前保留当前活动日志和所有 `managed-models.<accountHash>.json` 归档。
+- 如果同步因账号切换卡住，运行 `magpie-trae reset-journal`。命令会归档当前日志并清除 `pending` 状态，后续同步会按当前登录账号建立新的活动日志。
 - 回滚到旧版本：`magpie plugin add "github:lmy414/magpie-agent-trae#v0.4.1"`，或使用对应的 `.tgz`。
 
 ### 旧版 0.3.x 清理
@@ -269,6 +286,16 @@ npm pack --dry-run    # 检查发布内容
 ```
 
 `npm test` 覆盖凭据通道、单库和双库扫描、哈希核验、断路器、冷启动、同步日志、撤回、桥接鉴权和更新检查。`npm run acceptance` 使用临时用户目录和本地测试服务，检查 Agent 注册、目录变化、转发和资源库恢复，不调用真实模型账户。
+
+### 在 Windows 上核验 macOS 构建
+
+先安装插件已核验的同版 Windows 客户端。下载官方 macOS 的 arm64 和 x64 压缩包，按官方更新清单校验 SHA-512，分别解压。将两个 `.app` 路径传给下面的脚本。
+
+```sh
+node scripts/verify-macos-build.mjs "arm64/Trae CN.app" "x64/Trae CN.app"
+```
+
+脚本只读应用文件，用公开桥接标记和空 SK 验证两端的编码是否兼容，然后输出构建指纹。脚本不读账号数据。真实的菜单和对话仍需在已登录的 Mac 上验证。
 
 ### 已知问题
 
