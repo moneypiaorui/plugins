@@ -18,7 +18,6 @@ magpie plugin add github:xuanyi883-sudo/magpie-marvis
 | --- | --- |
 | QQ 登录 / 微信登录 | 打开一个独立的浏览器窗口，授权完窗口自己关掉 |
 | 从本机 Marvis 导入 | 需要本机装着并登录了 Marvis 客户端。**Windows 专属** |
-| QQ / 微信登录（粘贴回调地址） | 给没有浏览器的机器用。在别处登录后，把地址栏里 `…marvis_oauth?login_type=QC&code=…` 整条粘回来 |
 
 每个账号会分到一个独立的设备 guid，所以多个号能并存。**guid 换掉就会掉登录态**。
 
@@ -26,7 +25,7 @@ magpie plugin add github:xuanyi883-sudo/magpie-marvis
 
 必需。上游从 2026-11-18 起要求每个请求带一枚真 qimei36，随机串和合成值一律返回 `4100404`。
 
-这枚值**不是我们算的，是官方 Marvis 客户端在它的 Beacon SDK 里算的**，而且和这台机器、这个登录态绑定。所以能拿到它的路子只有一条：**用官方客户端生成，然后用它的结果**。
+这枚值**不是我们算的，是官方 Marvis 客户端在它的 Beacon SDK 里算的**，而且和这台机器绑定。仓库已经把官方 macOS 版和 Windows 版 Beacon SDK 分别打包进 `native/` 和 `native/win32/`，两个平台装上插件就能自动算本机真指纹，什么都不用填。
 
 三条实测结论（2026-12-23，两个账号对照）：
 
@@ -36,61 +35,64 @@ magpie plugin add github:xuanyi883-sudo/magpie-marvis
 | 新形状（`agent_chat` / `main` / `login_type=6` / `reqScene=0`） | 第三方脚本申请的 | 4100404 |
 | 新形状 | 官方那枚 | **200** |
 
-也就是说：**请求形状和指纹值缺一不可**。第三方仓库脚本申请的指纹过不了门禁，README 里那条路是无效的。
+也就是说：**请求形状和指纹值缺一不可**。第三方仓库脚本申请的指纹过不了门禁，别用。
 
-### 拿到官方那枚指纹
+### 指纹怎么算出来的
 
-macOS 上装一次官方 Marvis 客户端，登录，然后：
+Beacon SDK 会根据**它所在机器的硬件信息**动态算一枚指纹。所以：
 
-```sh
-sh scripts/install-native.sh
-```
+- 同一台机器上，怎么算都是同一枚
+- 把 `native/` 下的文件拷到别的机器，算出来的是**那台机器**自己的指纹
+- 这些文件里不存任何人的指纹，只是算法本体，谁用都不泄露别人
 
-它做两件事：把官方的 Beacon SDK 搬进插件 `native/`，并用 SDK 在这台机器上算出真 qimei36 写进 `~/.config/magpie-trae/marvis-qimei.json`。
+### Windows 用户
 
-| 官方来源 | 搬到插件哪 | 是什么 |
-| --- | --- | --- |
-| `Marvis.app/Contents/Resources/.env` | `native/keys.json` 的 `appKey` | `MARVIS_QIMEI_APPKEY` |
-| `Marvis.app/Contents/Resources/build.json` | `native/keys.json` 的 `clientVersion` / `platformVersion` | 应用版本号 |
-| `Marvis.app/Contents/Resources/native/beacon/beacon_napi.node` + `~/Library/Application Support/com.tencent.mac.marvis/services/BeaconAPI_Base.framework` | `native/` 下 | Beacon SDK 本体 |
+Windows 版用的是另一套 SDK（`beacon_napi.node` + `qimei.dll` + `beacon_sdk.dll` + `beacon_wrapper.dll`），随仓库放在 `native/win32/`；`native/keys.json` 的 `win32` 节点里是 Windows 的 appKey（`0WIN06Y06DKV1IUQ`）和版本号。装上插件就自动算本机真指纹，不用自己拷文件。Windows 上 qimei 是异步算的（约 1 秒出值），插件会自动等它。
 
-跑完官方客户端可以卸载。**但那枚指纹要留着** —— 它和这台机器绑定，删了就又回到 4100404。
+### 官方客户端升级后
 
-**官方客户端升级后重跑一次这个脚本**：`src/marvis/protocol.mjs` 和 `src/marvis/fingerprint.mjs` 优先读 `native/keys.json`，读不到才退回内置默认值。三个文件是一套，别只换一半。
+appKey 和版本号可能会变。macOS 上重跑一次 `sh scripts/install-native.sh` 即可：它从官方安装包读三处并同步到 `native/`，不用改代码。`src/marvis/protocol.mjs` 和 `src/marvis/fingerprint.mjs` 优先读 `native/keys.json`，没有该文件才退回内置默认值。
 
-### 不用原生 SDK 行不行
+### 配置文件（备用）
 
-行，但要**自己把那枚官方指纹写进配置**：
+没有原生 SDK 时，把一枚**官方客户端算出来的**真指纹写进 `~/.config/magpie-trae/marvis-qimei.json`：
 
 ```json
-// ~/.config/magpie-trae/marvis-qimei.json
 { "qimei36": "官方客户端算出来的那 36 位十六进制值" }
 ```
 
-实测：纯 JS 签名 + 这枚指纹，不装原生文件也能返回 200。插件优先用 `native/` 里的官方 SDK 算，算不出来就用这份配置。
+实测：纯 JS 签名 + 这枚指纹，不装原生文件也能返回 200。
 
 第三方仓库 [Marvis-proxy-public](https://github.com/yy158358/Marvis-proxy-public) 的 `tools/qimei36_gen.py` 申请的指纹**实测过不了门禁**，别用。
 
 配置文件缺失或格式不对时，插件在本地报错，不会拿合成值去发请求。
 
-### Windows
-
-Windows 没有官方安装脚本。自行把 `beacon_napi.node`、`qimei.dll`、`beacon_sdk.dll`、`beacon_wrapper.dll` 四个文件放进 `native/`，并手写 `native/keys.json`（`appKey` 用 `0WIN06Y06DKV1IUQ`）。凑不齐就退回配置文件那条路，但指纹得是官方客户端在**这台 Windows 机器**上算出来的那枚。
-
 ## 模型
 
-2026-12-23 实测能用的 8 个（官方客户端用量表 + 直连上游两个账号确认）：
+2026-12-23 实测能用的 9 个（官方客户端用量表 + 直连上游两个账号确认）：
 
-| 显示名 | 实际模型 | 能力 |
-| --- | --- | --- |
-| deepseek-v4.1-flash-official | DeepSeek V4.1 Flash 官方版 | 思考、工具、看图 |
-| deepseek-v4.1-flash-external | DeepSeek V4.1 Flash 外部版 | 思考、工具、看图 |
-| deepseek-v4-flash-official | DeepSeek V4 Flash 官方版 | 思考、工具、看图 |
-| deepseek-v4.1-flash-external-antidowngrade | DeepSeek V4.1 Flash 外部版（防降级路由） | 思考、工具、看图，不受账号级改路由影响 |
-| deepseek-v4-flash-volcengine | DeepSeek V4 Flash 火山引擎版 | 思考、工具 |
-| hy4 | 混元 Hy4 | 思考、工具、看图 |
-| hy4-flash | 混元 Hy4 Flash | 思考、工具、看图 |
-| HY-Vision-2.0-instruct | HY-Vision 2.0 | 看图、OCR，上下文 32,000，不生图 |
+| 在 magpie 里选的名字（显示名） | 发给上游的槽位 | 是什么 | 能力 | 上下文 |
+| --- | --- | --- | --- | --- |
+| deepseek-v4.1-flash-official | 同名 | DeepSeek V4.1 Flash（默认模型） | 思考、工具、看图 | 1M |
+| deepseek-v4.1-flash-external | 同名 | DeepSeek V4.1 Flash，另一条通道 | 思考、工具、看图 | 1M |
+| deepseek-v4-flash-official | 同名 | DeepSeek V4 Flash（上一代） | 思考、工具、看图 | 1M |
+| deepseek-v4.1-flash-external-antidowngrade | deepseek-v4-pro-official | DeepSeek V4.1 Flash 外部版的固定通道（防降级） | 思考、工具、看图 | 1M |
+| deepseek-v4-flash-volcengine | 同名 | DeepSeek V4 Flash 火山引擎通道 | 思考、工具（不能看图） | 1M |
+| hy4 | 同名 | 腾讯混元 Hy4 | 思考、工具、看图 | 1M |
+| hy4-flash | 同名 | 腾讯混元 Hy4 Flash（更快） | 思考、工具、看图 | 1M |
+| HY-Vision-2.0-instruct | hunyuan-turbos-vision | 腾讯混元视觉模型 HY-Vision 2.0 | 只看图（不思考、不调工具） | 32k |
+| qwen3-vision | venus-vision-llm | 通义千问视觉模型（上游响应里叫 server:279790） | 看图、工具（不思考） | 32k |
+
+带「思考」的模型支持 low / high / max 三挡思考强度，在 magpie 的模型设置里选。
+
+### 名字里的「官方版 / 外部版 / 火山引擎」是什么意思
+
+这些词是上游槽位名自带的，Marvis 自己起的名字，不是我们加的：
+
+- **official（官方版）/ external（外部版）**：同一个 DeepSeek V4.1 Flash 的两条独立槽位（两条固定通道）。上游没公开说明两者的区别；实测两边行为一样 —— 都能看图、调工具、三挡思考强度，响应体里的 model 也还是槽位同名。选哪条都行，默认用 official。
+- **volcengine（火山引擎）**：名字里带 volcengine，指火山引擎通道。实测这条是纯文本（不能看图），支持思考、工具。
+- **antidowngrade（防降级）**：这个后缀是我们加的，上游槽位名是 `deepseek-v4-pro-official`。它固定服务 `deepseek-v4.1-flash-external`。有些账号会被服务端改路由、落到旧快照上；这个槽位是固定映射，不受影响，可以拿来兜底。
+- **HY-Vision-2.0-instruct / qwen3-vision**：视觉模型。`qwen3-vision` 这个名字是沿用社区叫法，上游响应里的模型名是 `server:279790`（模型自报 Qwen）。
 
 `hy4` 和 `hy4-flash` 是腾讯自己的模型。
 
