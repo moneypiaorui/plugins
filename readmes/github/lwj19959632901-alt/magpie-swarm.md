@@ -5,13 +5,13 @@
 例如 `swarm/kimi-k3+flash`（显示名 `Swarm · kimi-k3+flash`）——一眼看出是哪组模型；
 可以并存多个不同模型的组合，各自一个调用 id。
 它是 Google Antigravity「蜂群模式」的移植——协调者把任务拆给多个命名工人并行执行、
-通过共享看板协调、再由独立验收者检查。请求进入 Magpie 后插件在本进程内完成编排，
+通过共享看板协调、再由独立验证者检查。请求进入 Magpie 后插件在本进程内完成编排，
 借用客户端原生工具执行读写与 shell，最后自己产出 Anthropic Messages 响应
 （Anthropic 默认恒等方言，OpenAI 兼容走 `client-codec`）。
 
 **第一次用？先看下面的「新手入门」一节。**
 
-- 版本：`0.35.0`（对外名称 **Swarm（蜂群）**；仓库/包名 `magpie-swarm`、provider id
+- 版本：`0.43.0`（对外名称 **Swarm（蜂群）**；仓库/包名 `magpie-swarm`、provider id
   `swarm`、模型前缀 `swarm/*`；0.26.0 起只保留 Swarm 一个模式，Fusion 与 Advisor
   已移除；0.23.0 起配置只保存在 Magpie 的 Swarm 插件选项里，旧
   `~/.magpie-fusion/pairs.json` 与旧选项键不再读取——断代声明见下；0.27.0 起数据
@@ -36,7 +36,7 @@
 
 - **Coordinator（协调者，面板的 Lead 槽）**：只读、不直接改文件。负责理解需求、把任务拆成几个**命名工人**、通过一块**共享看板**协调他们、最后验收裁决。
 - **Worker（工人，面板的 Worker 槽是默认工人模型）**：真正调用你客户端的原生工具（读文件、写文件、跑命令）。每个工人有自己独立的上下文和可写路径（`allowedPaths`），最多 `maxWorkers` 个同时干，互不重叠。
-- **Verifier（独立验收者）**：每个工人完成后，自动叫一个独立模型照冻结的验收命令检查，给出 **通过 / 返工 / 转人工**；判「返工」会自动让工人重做（最多 `maxReverify` 次），用尽或「转人工」就交给你。
+- **Verifier（独立验证者）**：每个工人完成后，自动叫一个独立模型照冻结的验收命令检查，给出 **通过 / 返工 / 转人工**；判「返工」会自动让工人重做（最多 `maxReverify` 次），用尽或「转人工」就交给你。
 
 适合「几块活互不相干、可以同时做」的任务（多文件 / 多模块）。**短任务、强耦合的任务别硬开**——拆片、看板与仲裁的额外开销在这种任务上回不了本，直接用普通模型更快更省。
 
@@ -78,10 +78,10 @@ A：这个调用 id 不是已配置且启用的组合（0.28.0 起旧的固定 i
 A：可以。Worker 与 Coordinator 相同时是「跟随」，面板里显示 〃。
 
 **Q：会比直接选模型更慢更贵吗？**
-A：会——Swarm 一次对话会调用 Coordinator + 每个 Worker + Verifier。省钱配法：Coordinator 这个「动脑」的槽配擅长拆解仲裁的强模型，Worker 槽配更快更便宜的模型；验收者建议配与工人不同的模型以保持对抗。短任务别开 Swarm。
+A：会——Swarm 一次对话会调用 Coordinator + 每个 Worker + Verifier。省钱配法：Coordinator 这个「动脑」的槽配擅长拆解仲裁的强模型，Worker 槽配更快更便宜的模型；验证者建议配与工人不同的模型以保持对抗。短任务别开 Swarm。
 
 **Q：Swarm 会把我的数据发到别处吗？**
-A：插件本身不联网、没有遥测；所有模型调用都走本机 Magpie 网关，发给你在面板里自己选的模型。本地状态（任务、事件、看板）存在本机 SQLite（`~/.magpie-swarm/`）。
+A：插件本身不联网、不向外部发送任何统计；所有模型调用都走本机 Magpie 网关，发给你在面板里自己选的模型。本地状态（任务、事件、看板）存在本机 SQLite（`~/.magpie-swarm/`）；0.36.0 起 usage 与回执统计默认也写入这个本地库，仅用于本机排障、不出本机（0.20.1-0.35.x 默认不写入）。
 
 **Q：支持哪些客户端和协议？**
 A：只要客户端能连 Magpie 就能用。原生支持 Anthropic Messages（默认）、OpenAI Chat Completions 兼容、OpenAI Responses（`/v1/responses`）。读写文件、跑命令这些工具是借用你客户端的原生工具执行的，Swarm 插件自己不执行命令。
@@ -136,7 +136,7 @@ A：只保存在 Magpie 的 Swarm 插件选项 `options.pairs` 里（0.23.0 起�
 - 工人完成后自动启动独立批次 verifier（`verifierMode: auto`）：每个 worker 的
   冻结 checks 返回 `pass` / `fix` / `needs_human`；`fix` 自动返工最多
   `maxReverify` 次，用尽或 `needs_human` 转人工。所有工单、报告、verdict 与
-  看板消息入 SQLite；本地 usage 统计默认关闭（见 0.20.1）。
+  看板消息入 SQLite；本地 usage 统计 0.36.0 起默认写入（0.20.1-0.35.x 默认关闭）。
 - `swarm_finish` 门禁：无活跃 worker/verifier；任何 `failed` 需实质
   `verificationOverride`（记录仍为 failed）。各 worker 的 `requirements` 在
   `swarm_spawn` 时按首次出现顺序去重冻结为任务级清单（spawn 结果与 `swarm_wait`
@@ -149,10 +149,22 @@ A：只保存在 Magpie 的 Swarm 插件选项 `options.pairs` 里（0.23.0 起�
   `maxCoordinatorSteps`（默认 64）个 lead 步骤，回合总 output 可远超 `max_tokens`。
   worker/verifier 不继承客户端值，使用各自角色预算（默认 8192，可由 `workflowOptions` 与目录
   窗口调整）；响应 `usage` 是本次 HTTP 请求内 lead+worker+verifier 调用的合计，不是上下文占用。
+  cache 用量口径：上游报告的 `cache_read_input_tokens` / `cache_creation_input_tokens` 一并计入
+  合计；Anthropic 方言仅在值有限时原样透传这两个字段，OpenAI 方言把 `cache_read_input_tokens`
+  映射为 `prompt_tokens_details.cached_tokens`（cache creation 无 OpenAI 对应字段，不透传；
+  `cached_tokens` 独立携带、不并入 `prompt_tokens` / `total_tokens`，调用方不要重复累加）。
 - 步数上限暂停可续：一轮 Coordinator 达到 `maxCoordinatorSteps` 时暂停并写 `task/paused`；
   同会话的下一条用户消息会写 `task/resumed` 并继续原任务（保留 worker/验收器/冻结清单/看板/
-  会话转录），不另起新任务。续跑依赖内存 session：空闲超过 `sessionTtlMs`（默认 30 分钟）被回收
-  或网关重启后会另起新任务；如需新任务也可直接新开会话。
+  会话转录），不另起新任务。续跑依赖内存 session：空闲超过 `sessionTtlMs`（默认 30 分钟）被回收、
+  网关重启、配置变更（面板保存触发宿主重载、内存 session 随旧引擎退役）或回合被中止后，暂停的
+  任务不可恢复、另起新任务——另起前会向 Coordinator 注入确定提示「上次暂停的任务已不可恢复
+  （配置变更、网关重启或会话已回收），已另起新任务。」；如需新任务也可直接新开会话。
+- 调用方可读的响应信号头有三个：`x-swarm-turn: paused`（步数上限暂停的回合）、
+  `x-swarm-verification`（finish 回合，取最近验证结论，枚举 `verified` / `unverified` /
+  `failed`）、`retry-after`（lead 全路由失败且
+  最后一个错误自身无 retry 头时，按各失败路由最小正 `retryAfterMs` 聚合成秒、向上取整）。回合内有未 completed 终态
+  worker 时，Anthropic 面正文另带 `{name, reason}` 数组——流式 `message_delta` 加 `worker_failures`、非流式
+  JSON 加 `workerFailures`，无失败不出现；OpenAI / Responses 方言按有意设计不携带（0.40.0 起钉为契约）。
 - 事件溯源与面板回执：spawn 写 `work-order/prepared`（并记入 `gateway_work_orders`），
   工人报告写 `report/submitted`，验收写 `verification/completed`（含扁平化 checks，按 worker
   最新 verification 重建），`fix` 写 `work-order/reworked`，`swarm_finish` 写
@@ -382,6 +394,94 @@ Responses JSON/SSE、多段上游文本合并、工具往返、流式工具调�
 均为 0 行。
 
 ## 版本记录（更新日志）
+
+### 0.43.0 后端优化：看板发帖寻址三处静默改为显式回报、worker 路由死面删除、看板提及洪泛标注未展示条数、裸模型引用剥后缀后再过自环哨兵、verifierModel 解析守住同步契约、两处陈旧注释修正（2026-12-24）
+
+- **看板发帖寻址显式回报**：`swarm_post` 三处此前的静默寻址行为改为显式——① @名入列前统一小写，去重、已知收件人核对与提及投递同一个小写域（`@W1` 能送达工人 `w1`）；② 显式给出 `to` 但没有任何有效收件人（`""`、`[]` 等）拒绝为 `swarm_post_invalid`——只有省略 `to` 才走文档化的 @all 默认，空寻址不再静默放大成广播；③ 收件人去重后超 32（MAX_RECIPIENTS）的截断以 `droppedRecipients` 回报砍掉条数。非 @all/@coordinator/会话内工人名的收件人以 `unknownRecipients` 回报（帖子仍按原址落库），回执同时回显最终 `recipients`。
+- **worker 路由死面删除**：`gateway/worker.mjs` 的 `resolveWorkerRoute` / `resolveWorkerTools` 连同 `SWARM_GATEWAY_WORKER` / `SWARM_GATEWAY_WORKER_TOOLS` env 协议一并删除——v1 单模型时代的死面，现行读取路径（组合 `worker` 槽与 per-worker `workerModel`）从不经它们；`gateway/plugin/pairs.mjs` 为防撞名而设的 `resolvePairWorkerTools` 注释块随死面移除。
+- **看板提及洪泛标注**：未读提及注入封顶最近 20 条，洪泛时追加一行「另有 N 条较早提及因上限未展示，可用 swarm_read 翻页」；`collectUnreadBoardMentions` 的 exactly-once 注释同步修正为现行语义（游标越过全部已扫描帖，每帖至多投递一次）。
+- **裸模型引用剥后缀再过哨兵**：`selfRouteProblem` 对裸 magpie 引用先按 Magpie 的顺序剥 `[1m]` 标记与 `:<effort>` 后缀再比对自环域——`swarm:high`、`weave:max[1m]`、`Fusion:off` 这类带后缀的自环写法在构造时即拒绝（此前构造点放行、只靠出站前哨兵拦）；比较保持大小写不敏感，真实模型引用不受影响。
+- **verifierModel 守住同步契约**：`workflowOptions.verifierModel` 的解析点显式拒绝 thenable——构造点的 `resolveRoute` 是同步契约（不同于 swarm_spawn 处 await 的 workerModel 解析），Promise 结果会落进 `selfRouteProblem` 被误读为畸形路由；现抛 `swarm_route_invalid`，消息指明先在外层完成异步解析。
+- **dialectError 陈旧注释修正**：`gateway/plugin/index.mjs` dialectError 上方「Anthropic 错误体不含 code」的注释改写为现行——三种方言错误体都携带 `code`（Anthropic `{type,message,code}`、OpenAI `{message,type,code}`、Responses 信封同），只是形状不同。
+- **文档同步**：`gateway/plugin/README.md` 正文补齐看板调用者参考（文档收尾员接手，本轮登记）——「共享 board」条补三处寻址口径（@名大小写归一、显式空 `to` 拒绝、截断 `droppedRecipients` 回报，连同 `unknownRecipients` 与 `recipients` 回显），「已知限制」看门狗条补未读提及 20 条上限与洪泛标注；另修正三处过时/悬空的调用者参考——配置字段表 `id` 语义改写为 0.28.0 起的派生 id 现行口径（选项行 `id` 被忽略、承认只查 `workflow`），「会话键」条补齐四级头与 metadata 四键及 OpenAI `user` 字段，「客户端方言」条就地登记方言识别优先级链与 is_error 前缀约定（原指向 UPSTREAM.md 的指针悬空），「上下文/输出上限」节补 `maxContext` 广告规则；README.md / README.en.md / UPSTREAM.md 的 0.27.0 改名记录中指向这两个已删 env 的三处各补注删除时点；无协议面改动。
+- **测试**：root 388 → 395（+7：自环哨兵剥后缀、@名大小写归一、显式空 `to` 拒绝、未知收件人回报、截断计数、提及洪泛标注、verifierModel thenable 拒绝）；plugin 277 不变；无面板视觉改动。详见 `gateway/plugin/README.md`「测试（0.43.0）」。
+
+### 0.42.1 图标重新设计：中心枢纽 + 卫星节点的蜂群拓扑（2026-12-24）
+
+- **插件图标重新设计**：沿用 Fusion/Weave 时代的两条交叉曲线（读作 x，含义不明）换为「中心枢纽 + 六个卫星节点」的拓扑图——中心点是协调者（Coordinator），卫星是命名工人（Workers），连线是共享看板与派工，与产品形态（1 个协调者 + N 个工人）一一对应；深色圆角底与单色线条不变，16px 下仍可辨。骨架断言（`test/gateway-plugin-skeleton.test.mjs` 的 `assertValidIcon`）只校验格式（SVG data URI、≤4KB、xmlns），内容不受钉，root/plugin 测试 388 / 277 与视觉 61/61 不变。
+
+### 0.42.0 全栈优化：三份 README 补全调用者参考登记（worker_failures 信号、x-swarm-verification 枚举、cached_tokens 互斥口径）、swarm_read_state 工具面契约收尾（worker / coordinator prompt 补点、描述与 payload 对齐）、面板规格对拍补 default 与 enum 值域且 commit 按 kind 分派、shell 告警回执命令提取对齐 verifier 三键规则、paintValue 漏登记键可行动报错、两处不实注释登记修正（2026-12-24）
+
+- **调用者参考补全**：三份 README（README.md / README.en.md / `gateway/plugin/README.md`）正文补三块口径——`worker_failures` 信号（回合内未 completed 终态 worker 的 `{name, reason}` 数组：流式 `message_delta` 带 `worker_failures`、非流式 JSON 带 `workerFailures`，无失败不出现；OpenAI / Responses 方言按有意设计不携带）、`x-swarm-verification` 枚举（`verified` / `unverified` / `failed`）、OpenAI 面 `cached_tokens` 互斥口径（独立携带、不并入 `prompt_tokens` / `total_tokens`，调用方不要重复累加）。
+- **swarm_read_state 工具面契约收尾**：`gateway/prompts/swarm-worker.md` 与 `gateway/prompts/swarm-coordinator.md` 各补一条 `swarm_read_state` 说明（压缩上下文后或对状态不确定时先重读再裁决），`gateway/swarm.mjs` 的工人简报同步补点；`gateway/tool-face.mjs` 的工具描述由「冻结验收清单」改为「任务要求清单」以与实际 payload 对齐，`gateway/prompts/swarm-verifier.md` 同步（冻结 checks 以简报原文为准）。
+- **面板规格对拍补 default 与 enum 值域**：`gateway/plugin/test/panel-parity.test.mjs` 的规格对拍扩展——int 行 `default` 对拍引擎 fallback（`normalizeSwarmOptions({})`），enum 行 `values` 对拍 `WORKFLOW_OPTION_SPECS` 值域；panel.js `commit` 改为按规格 `kind` 分派（model 键存 id、verifierModel 保留跟随工人重置，enum 键存字符串，int 键数值化）——此前非 verifierModel 键一律 `Number(value)`，enum 字符串会被打成 NaN。
+- **shell 告警回执命令提取对齐 verifier 三键规则**：`gateway/swarm.mjs` 的 `out_of_scope_shell_warning` 回执改用 `extractShellCommand`（command / cmd / input 三键，与 verifier 核对同一规则），cmd / input 键的 shell 调用不再在证据回执里留 null 命令。
+- **paintValue 泛化兜底**：panel.js `paintValue` 加 else 兜底分支——已注册但漏加 paint 分支的选项键抛可行动报错「paintValue 未登记选项键 <key>：见 panel.js 触点清单新增选项行一节」，不再是裸 TypeError；触点清单同步登记该钉点。
+- **两处不实注释登记修正**：panel.js 触点清单的测试钉点移除误登记的「test/visual/run.mjs 的 P4 词表」；`gateway/swarm.mjs` 顶部注释注明 CONTRACT-0.15-WORKFLOWS.md §2 是上游任务书文件、未入本仓库，契约点以其下清单为准。
+- **测试**：root 387 → 388（+1：cmd 键 shell 告警回执提取；prompt 契约用例 +2 断言、无新增条数）；plugin 276 → 277（+1：paintValue 漏登记键抛错；规格对拍扩展 default / enum、无新增条数）；无面板视觉改动。详见 `gateway/plugin/README.md`「测试（0.42.0）」。
+### 0.41.0 全栈优化：三份 README 补全调用者参考（暂停不可恢复触发源、cache 用量透传口径、三个响应信号头）、可编辑 workflowOption 规格驱动 round-trip 测试与两处键集枚举拷贝消除、verifier 批次失败补主机日志与错误码透传、verifier prompt 工具面穷举补 swarm_read_state（2026-12-24）
+
+- **调用者参考补全**：README.md / README.en.md / `gateway/plugin/README.md` 正文补三块此前只在 0.36.0 changelog 出现的口径——暂停不可恢复触发源（配置变更、网关重启、会话回收、回合中止；另起新任务前向 Coordinator 注入确定提示）、cache 用量透传口径（合计含 `cache_read_input_tokens` / `cache_creation_input_tokens`；Anthropic 方言有限值原样透传，OpenAI 方言映射 `prompt_tokens_details.cached_tokens`、cache creation 无对应字段）、三个响应信号头（`x-swarm-turn: paused`、`x-swarm-verification`、`retry-after`）。
+- **规格驱动 round-trip**：`gateway/plugin/test/panel-write.test.mjs` 新增用例，由 panel.js 自身的 OPT/MODES 字面量驱动（parity 门已把字面量钉到 WORKFLOW_OPTION_SPECS），逐可编辑槽位改值并断言只重写对应键、袋内其余键原样保留（int 槽取区间上限、model 槽取既非 lead 也非 worker 的目录模型，未知 kind 直接失败并提示补课）；两处会静默过期的键集枚举拷贝消除——`liftVarLiteral` 从 panel-parity.test.mjs 移入 fake-dom.mjs 供两个套件共享，panel.js pairFor 注释手维护的引擎键清单改为指向 pairs.mjs `WORKFLOW_OPTION_SPECS.swarm`。
+- **verifier 批次失败可观测**：`gateway/swarm.mjs` 在批次 outcome 为 error 时补主机日志 `swarm verifier error: <消息>[task 短码]`（与 worker 失败、frozen-mismatch 日志同形，可按 task 短码 grep）；swarmError 拒绝携带的稳定 `code` 透传进 `extra.code`——`swarm_wait` 摘要 `verification.code`、`stateInfo`、`swarm_verdict` 回执 `payload.code` 与 verdict 看板帖（`code: <code>` 行）四处可按 code 对拍，不再只靠消息文本。
+- **verifier prompt 工具面穷举**：`gateway/prompts/swarm-verifier.md` 补上只读状态工具 `swarm_read_state`（压缩上下文后可重读冻结清单）；prompt loader 契约测试同步钉住。
+- **测试**：root 387 不变（既有 verifier LLM 失败用例扩展 code/主机日志/看板帖断言，prompt 契约 +1 断言）；plugin 275 → 276（新增 round-trip 用例）；视觉无面板视觉改动（61/61 由统一门禁复跑确认）。详见 `gateway/plugin/README.md`「测试（0.41.0）」。
+
+### 0.40.0 全栈优化：验收器 passed 须绑定冻结命令逐字执行证据、面板选项规格对拍、worker_failures 方言不对称钉契约、retryAfterMs 逐项断言、README 遥测口径改写、UPSTREAM 断代注记（2026-12-24）
+
+- **验收证据绑定**：`gateway/swarm.mjs` 的 createVerifierBatch 新增按批 `frozenByWorker` 映射与 `owner.executedFrozenCommands` 集合——`advanceVerifier` 把逐字匹配冻结命令的 shell 调用记入集合；`normalizeSubmit` 闭包对 status=passed 但冻结命令未逐字执行的 check 抛 `verification_check_not_executed`（点名 check id 与命令原文），经 worker 循环既有软拒绝（is_error 回执 + 最多两轮修正）后落 unverified，绝不假 verified；failed/error/skipped 的 check 不需要执行证据，证据按批隔离（手动 swarm_verify 重验新建批次互不影响）。
+- **面板选项规格对拍**：`gateway/plugin/test/panel-parity.test.mjs` 新增用例提取 panel.js 的 OPT 字面量，逐键对拍 MODES.swarm 选项行的 kind/min/max 与 `gateway/plugin/pairs.mjs` 的 WORKFLOW_OPTION_SPECS.swarm；panel.js 触点清单的不实登记（把 pairs.test.mjs 的规格钉点误写为与 MODES.options 的对拍）已修正为 panel-parity 持对拍、pairs.test 持钉点。
+- **方言不对称钉为契约**：`test/gateway-client-dialect.test.mjs` 与 `test/gateway-responses-codec.test.mjs` 新增用例，先正向断言 anthropic 面确实携带 worker_failures，再断言 openai/responses 编解码按有意设计丢弃——防止未来被当 bug 误动公共协议面。
+- **retryAfterMs 逐项断言**：`test/gateway-swarm.test.mjs` 的 Retry-After 聚合约两处分组新增 details.failures[] 逐项 retryAfterMs 断言（该诊断字段 0.36.0 起登记在案，此前无钉点可静默退化）。
+- **README 遥测口径改写**：五处「没有遥测/统计默认关闭」的过时描述改为现行口径——0.36.0 起 usage 与回执统计默认写入本机 SQLite（`~/.magpie-swarm/`），仅本机排障、不联网（README.md Q&A 与验收小节、README.en.md Q&A、gateway/plugin/README.md 数据目录与状态两节）。
+- **UPSTREAM 断代注记**：改编表上方加断代说明（`gateway/coordinator.mjs`/`gateway/advisor.mjs`/`gateway/server.mjs` 已在 0.26.0 删除，语义并入 `gateway/swarm.mjs` 等；provider id `weave` 0.27.0 起为 `swarm`）；面板声明句与 provider 门禁 id 两处现行时态同步为 Swarm/swarm。
+- **测试**：root 384 → 387（新增验收证据绑定用例、dialect 与 responses-codec 各 1 条）、plugin 274 → 275（panel-parity 对拍用例），视觉 61/61 不变；既有 verifier pass 用例适配新证据规则（先跑 npm test 再跑 npm run lint，t3/t4 断言与用量计数同步）。详见 `gateway/plugin/README.md`「测试（0.40.0）」。
+
+### 0.39.0 面板前端优化：错误与回退文案句末标点补齐与握手失败下一步指引、触点清单补登五处文案措辞点、撞号状态格提示与备注措辞去重统一、panel.html 四条死 CSS 规则删除（2026-12-24）
+
+- **句末标点与握手失败指引**：「与 Magpie 握手失败：…」横幅补句末「。」并追加下一步「请重新打开本页。」；两条复制回退状态行（「无法写入剪贴板，已选中 … 按 Ctrl+C（Mac 为 ⌘C）复制」「无法自动复制 … 请手动选中复制」）同步补句末「。」。
+- **触点清单补登**：panel.js 注释清单补登五处点名选项标签的用户文案措辞点——noteFor/admissionNote 的 empty-lead 与 bad-options 两条、paintHead 的 bad-options title、空态 hint、mousedown 处的 statusLine（三处『工人/验证者』、两处『验证者』或『并发工人』）、说明卡 help 的两条 li（验证者跟随工人／独立检查工人结果）；按措辞 grep 定位、不写行号（清单自身插行会令行号作废），新增选项/状态词不再静默漏项。
+- **撞号措辞统一**：撞号备注（noteFor 的 dup-shadow/dup-id）与状态格提示（shadow 占位、dup-displace 两条 hint）统一为「会被静默丢弃，请改模型组合或清空这一行。」——「会被引擎丢弃」与「请换一个模型组合」两种旧措辞不再并存。
+- **死 CSS 删除**：panel.html 删四条结构上不可能命中的规则——`code` 与 `.nt code`（面板不创建 code 元素）、`.nt+.nt`（备注条各自独占一行一格，不会相邻）、`.help b`（说明卡列表只有文本与一个 span）。
+- **测试**：面板六个测试文件 146 条不变（断言同步，无新增）——`panel.test.mjs` 握手失败横幅断言同步带句末「。」与下一步指引；`panel-theme.test.mjs` 两条复制回退状态行断言补「。」；`panel-write.test.mjs` 三条撞号断言同步统一措辞；视觉 61/61 不变。详见 `gateway/plugin/README.md`「测试（0.39.0）」。
+
+### 0.38.0 面板前端优化：组合管理 chip 停用/需修复状态词、触点清单登记与 ROWS/OPT 派生散点、禁用态复制按钮光标与 hover、banner 纳入断点与左缘对齐、fmtCtx 精度统一、apply 置灰 title 空格、验收者→验证者措辞、commit 死分支清理、parity 前提标注、空清单与坏行 300px 视觉镜头（2026-12-24）
+
+- **chip 状态词**：未选中 chip 带「· 停用」（组合已停用）或「· 需修复」（存量行非法：enabled 非布尔、workflowOptions 容器坏），title/aria-label 同步「已停用」/「需修复」；选中组合的状态仍归其状态格。状态词加入 chip 条 sig——reload 只把别的组合 workflowOptions 变坏也会重绘 chip 条。
+- **触点清单与派生散点**：panel.js 注释登记「新增选项行/新增状态词」要碰的全部位置（MODES/OPT/ROWS/ORDER/keyOf/dirtyCol/editable/paintValue/listSpec/commit/pairFor/slotBad/undo/isModelCell 及测试钉点）；`dirtyCol`/`undo` 改从 `DIRTY_SLOTS = ROWS.slice(1)` 派生（不再手维护数组），`keyOf`/`editable` 改按 OPT 成员判定（hasOwnProperty），新槽位字母不再因映射为空串而回落原始键。
+- **禁用态复制按钮**：disabled 时 cursor:default、hover 不再提亮，不再冒充可点。
+- **banner 左缘对齐**：`.banner` 纳入 400/600 媒体查询，padding 跟随单元格断点，横幅文字与单元格文字在各断点共享同一左缘。
+- **fmtCtx 精度统一**：去掉 `.0` 尾巴——1_000_000 与 1_048_576 都显示 1M，同一列表不再 1M 与 1.0M 并存。
+- **apply 置灰 title**：「应用前要先选协调者」——CJK 角色名前的多余空格去掉（拉丁角色名保留分隔空格）。
+- **README 措辞**：三处「验收者」统一为面板口径「验证者」。
+- **死分支与 parity 标注**：commit() 里 `key === "mode"` 的 0.26 遗留死分支删除（已无任何槽位映射到 mode）；镜像纯函数处注释标注 parity 提取前提（字符串/正则字面量不含大括号、新镜像函数须登记进 panel-parity.test.mjs 的 names）。
+- **视觉夹具**：`empty`（空清单横幅）与 `s-nocatalog`（坏行编辑面）各补 300px 镜头，覆盖 ≤400px 断点下 banner 与单元格的左缘对齐；镜头 59 → 61。
+- **测试**：面板六个测试文件 143 → 146 条——`panel-combos.test.mjs` 加未选中 chip 状态词（text/title/aria-label、选中 chip 不带）与 reload 只坏别的组合 options 也重绘两条；`panel-modes.test.mjs` 加 fmtCtx 单精度专项并同步 apply 置灰 title 断言；视觉 61/61。详见 `gateway/plugin/README.md`「测试（0.38.0）」。
+
+### 0.37.0 面板前端优化：长 id 折行防溢出、状态行与说明区间距、加载骨架状态行对齐、说明卡补调用/验证者/暂停三问、禁用态复制无图标、清空确认与回执文案去重、单组合指引收口、chip 草稿脏点与已保存标签回落、错误/撞号/长 id 视觉夹具（2026-12-24）
+
+- **长 id 折行防溢出**：`.banner` / `.nt` / `#status` 补 `overflow-wrap:anywhere`（撞号备注、dup 拒写横幅、复制状态行内嵌最长 70 字符拉丁 id，300px 窄面不再溢出）；视觉夹具新增 `s-longid`（64 字母全字母派生 id，300px，撞号备注 + 复制状态行同屏，LONGID-SCENE 检查）。
+- **状态行与说明区间距**：`.hint` / `#status` 上下 margin 均为 8px（保存后状态行不再与「说明」标题逐行紧贴）。
+- **加载骨架状态行对齐**：lock 分支（加载中 / 读取失败）状态格与其余行一致渲染 cap「状态」+ 占位值（「…」/「不可用」），删掉只服务旧光杆行的 `.stx` CSS；「当前组合」右侧指引「点格子改这一列，列头『应用』保存」在锁定期间隐藏、解锁恢复（占位格不可编辑时不误导）。
+- **说明卡补三问**：新增「保存后在客户端的模型列表里选 swarm/<协调者短名>（+<工人短名>）即可调用，也可点调用 id 行复制。」（首问「配好后怎么调用」）；「验证者是独立检查工人结果的模型（判通过/返工/转人工），建议与工人配不同模型。」；「最近一次运行显示『已暂停』时，在原会话再发一条消息可续跑；改配置或重启网关后暂停的任务不可恢复。」（对齐 0.36.0 后端语义），说明条目 5 → 8。
+- **禁用态复制无图标**：复制按钮 disabled（读取中 / 读取失败 / 未选协调者）时不再渲染复制图标，只留置灰 id 文本与 title 说明；可用与「已复制」反馈不变。
+- **文案去重与收口**：clearArm 状态格提示由与确认行逐字重复的长句缩短为「在下方确认。」（确认行保留完整文案）；组合管理计数在仅 1 个组合时写「共 1 个组合」（不再写无所指的「点选切换」）；回执「自动检查」两段合一——全过时「自动检查共 N 项全部通过」、有失败时「自动检查共 N 项，通过 P 项」，同一行不再重复出现。
+- **chip 草稿态**：选中 chip 的草稿与已保存不一致（含停用/清空/并发数等非 id 字段）即带与单元格同款的 accent 脏圆点（选中态用 currentColor 保证可见）；草稿派生不出 id（如手动清空协调者）时 chip 回落显示已保存派生 id 并带脏点，不再误报「未配置」（存量坏行的「未配置」行为不变）。
+- **视觉夹具**：新增 `s-error`（options.get 失败的错误横幅，ERROR-BANNER 检查，480×2 + 300×1）、`s-dup`（撞号态：chip「· 重复」+ 状态格「需修复」+ 撞号备注，DUP-SCENE 检查，480×2）、`s-longid`（300×2）；视觉镜头 52 → 59。
+- **测试**：面板六个测试文件 138 → 143 条——`panel.test.mjs` 加 loading / 读取失败两态的状态格 caption、sec-x 隐藏与恢复、复制图标有无断言与「说明」8 条专项，回执两处钉死断言同步为合并文案并断言「自动检查」只出现一次；`panel-modes.test.mjs` 清空确认三处断言同步（状态格短文案、确认行保留完整文案、取消后短文案消失）；`panel-combos.test.mjs` 加 chip 脏点、已保存标签回落、sec-x 计数三态；`panel-theme.test.mjs` 加复制 SVG 正/反、三容器 wrap、margin、chip 脏点 CSS 规则断言；视觉 59/59。详见 `gateway/plugin/README.md`「测试（0.37.0）」。
+
+### 0.36.0 后端优化：验收冻结命令告警、缺省 lead tool_use id 配对、telemetry 默认透传与任务短码、worker 失败与暂停/验收信号透出、Retry-After 聚合与错误摘要、缓存用量透传、长文本截断与看板字节分页、暂停任务不可恢复提示、防御路径统一 failWorker（2026-12-24）
+
+- **验收器冻结命令告警**：`gateway/swarm.mjs` 新增 `extractShellCommand`（按 `command` / `cmd` / `input` 键取首个非空字符串并 trim，缺键或非字符串按 0.35.0 的 `{_raw}` 约定归一为 `JSON.stringify({_raw})`，因此不可能误匹配冻结命令）；`advanceVerifier` 的 tools 分支把本批次 `owner.batchSpec` 冻结 checks 的 command 收成集合，凡 shell 工具调用的命令不在集合内即写 `frozen_command_mismatch` 回执（`{commands, expected}`）、把告警暂存 `owner.pendingFrozenWarning` 并打日志，下一次 `advanceVerifier` 开头经 `owner.loop.note` 注入（`tool_result` 仍排在前，告警不进客户端）。本版不做拒发，也不拒绝缺 check id 的提交。
+- **缺省 lead tool_use id 配对**：`gateway/swarm.mjs` 新增 copy-on-write 的 `patchCoordinatorToolUseId`；上游 `tool_use` 缺 id（`upstreamId === null`）时铸造 `toolu_swarml_` id 并回补已追加的 assistant transcript 块，下一回合客户端回来的 `tool_result` 与 assistant 块 id 配对完整。
+- **telemetry 默认透传与任务短码**：`gateway/plugin/index.mjs` 的 `ensureEngine` 参数默认传 `telemetry: true`（`engineOptions` 展开仍可覆盖）；`gateway/swarm.mjs` 新增 `taskTag`（`session.taskId` 为空时返回空串），接入 `respondError`（lead 错误与等待 400）及 failWorker / coordinator LLM error / lead failover / degraded / verifier mismatch / incomplete 日志，客户端错误与主机日志同一 `[短码]` 格式；`gateway/plugin/engine.mjs` 内部错误文案在 err 带 `code` 时追加 `（code: <code>，详见主机日志 [swarm] 前缀）`，无 code 只保留日志提示且不出现 undefined（严格限定 engine catch 路径）。
+- **worker 失败与暂停/验收信号透出**：`gateway/swarm.mjs` 聚合非 completed 终态 worker 的 `{name, reason}`，`writeResponse` 透传 `workerFailures`；`gateway/session-bridge.mjs` 流式 `message_delta` 加 `worker_failures`、非流式 JSON 加 `workerFailures`，均为有失败时才出现、事件名与顺序不变；`finishSwarm` 写 `session.lastVerification`、每回合开头清空；`gateway/plugin/engine.mjs` 统一加响应头 `x-swarm-turn: paused`（`pausedByStepLimit`）与 `x-swarm-verification`（仅 finish 回合）；`describeLeadFailure` 增加 `retryAfterMs` 并随 `details.failures` 每项记录，`callCoordinatorStep` 在最后错误自身无 retry 头时取失败路由最小正 `retryAfterMs` 重建 `retry-after`（秒、向上取整）。
+- **worker 失败错误摘要与等待秒数**：`gateway/swarm.mjs` 把 `details.retryAfterMs`（向上取整秒）与 `leadErrorSummary(body)` 按 `message + （Retry-After Ns）+ ：body 摘要` 拼进 error，不重复 HTTP 状态；reason 枚举与 `failWorker` 收据键集（error/name/reason/state/truncated）不变。
+- **缓存用量透传**：`gateway/session-bridge.mjs` 在非流式 usage 与流式 `message_start` 中按 `Number.isFinite` 条件透传 `cache_read_input_tokens` / `cache_creation_input_tokens`（`message_delta` 仍只带 `output_tokens`），`createStreamWriter` 的 begin/finish `message_start` 与非流式 finish 同样条件补齐；`gateway/client-codec.mjs` 的 `openAiUsage` 把 `cache_read_input_tokens` 条件映射为 `prompt_tokens_details.cached_tokens`（缺省省略，`cache_creation` 不映射），OpenAI 流式从 `message_start` 捕获 `cache_read_input_tokens` 并在最终 chunk usage 条件带上 `prompt_tokens_details`。
+- **长文本截断与看板字节分页**：`gateway/swarm.mjs` 的 verifier `findings` 改为截断并加 `…（已截断）` 标记（上限 2000）而非拒绝；`composeWorkerBrief` 对返工反馈截断至 4000（覆盖 coordinator `reworkFeedback` 与 verifier `composeFixFeedback` 两通道）；`handleBoardRead` 按 64KiB 字节分页并保持 `latestSeq` 为最后返回 post 的 seq 可续拉；`buildWaitSummary` 把 `report.summary` 截断至 4000；`gateway/worker.mjs` 为 `unresolved` 单条加 500 字上限（幂等截断）。
+- **暂停任务不可恢复提示**：`gateway/swarm.mjs` 新增 `previousPausedTaskId`（经 `store.taskForSession` + `loadState().phase === "PAUSED"` 且 try/catch best-effort 判定）；新回合在 `startTask` 前经共用的 `appendCoordinatorHint` 注入原因中立提示「上次暂停的任务已不可恢复（配置变更、网关重启或会话已回收），已另起新任务。」（原 orphan 提示也改走 `appendCoordinatorHint`）；`STEP_LIMIT_TEXT` 与 `gateway/shared.mjs` 未动。
+- **防御调度路径统一 failWorker**：`gateway/swarm.mjs` 的 `queued → blocked(dependency_failed)` 与 `running → failed(scheduler_stuck)` 改走 `failWorker`（终态 state/reason 不变），incomplete 分支改走 `failWorker(state: "needs_human")` 并保留 `lastText` / `truncated` 与 300 字日志摘要、删去冗余合取；防御路径与 incomplete 都留 `swarm_worker_failed` 回执与 `worker_failed` 看板帖。
+- **测试**：引擎层新增 18 条、插件层新增 1 条（共 19 条）——`test/gateway-swarm.test.mjs`（+13）：非冻结命令写 `frozen_command_mismatch` 回执并在下一步验收前注入告警、冻结原文命令无告警无回执、缺 / 非字符串 command 归一为 `{_raw}` 走 mismatch，上游缺 tool_use id 铸造 `toolu_swarml_` 并回补 transcript 使下一回合配对，task 短码在客户端错误与主机日志一致且无 taskId 省略，最小正 `retryAfterMs` 重建 `retry-after` 且最后错误自带头优先，worker 失败错误拼接 body 摘要与 Retry-After 秒数且收据键集不变，超长 findings 截断并加标记、返工简报有界，超长 coordinator `reworkFeedback` 截断，看板按字节分页可续拉、wait 摘要截断 report 文本，暂停后 abort 再新回合出现不可恢复提示且仅一次、可续跑不提示，COMPLETED 任务与新会话不提示，防御路径 `queued` / `waiting_tool` 经 `failWorker` 写回执与看板帖；既有 incomplete 用例补 `worker_failed` 看板帖断言，4 处 lead 错误精确文案断言加入 task 短码；`test/gateway-plugin-engine.test.mjs`（+2）：内部错误带 `code` 时文案含 code 与主机日志指引、无 code 时不出现 undefined，`x-swarm-turn=paused` 与 `x-swarm-verification` 响应头及流式 `message_delta` 的 `worker_failures` / 非流式 `workerFailures`；`test/gateway-session-bridge.test.mjs`（+2）：`writeAssistantStream` 有失败时 `message_delta` / 非流式正文带 worker 失败、无失败省略，`writeAssistantStream` 与 `createStreamWriter` 仅在有限值时透传 cache 用量字段；`test/gateway-client-dialect.test.mjs`（+1）：`openAiCompletionBody` / `openAiStreamFromAnthropic` 把 `cache_read_input_tokens` 映射为 `prompt_tokens_details.cached_tokens`；插件层 `gateway/plugin/test/workflow.test.mjs`（+1）：`ensureEngine` 默认传 `telemetry: true` 且 `engineOptions` 仍可覆盖。详见 `gateway/plugin/README.md`「测试（0.36.0）」。
 
 ### 0.35.0 后端优化：中止与会话隔离、路径门根与盘符相对拒绝、流式聚合与工具入参归一、验收范围扩展与校验收紧、标签净化与错误脱敏、缓存与会话回收（2026-12-24）
 
@@ -655,7 +755,7 @@ Responses JSON/SSE、多段上游文本合并、工具往返、流式工具调�
 - **环境变量**：`FUSION_MAGPIE_DATA_DIR` → `SWARM_MAGPIE_DATA_DIR`、
   `FUSION_GATEWAY_DB` → `SWARM_GATEWAY_DB`、`FUSION_RETENTION_DAYS` →
   `SWARM_RETENTION_DAYS`、`FUSION_GATEWAY_WORKER` → `SWARM_GATEWAY_WORKER`、
-  `FUSION_GATEWAY_WORKER_TOOLS` → `SWARM_GATEWAY_WORKER_TOOLS`。
+  `FUSION_GATEWAY_WORKER_TOOLS` → `SWARM_GATEWAY_WORKER_TOOLS`（这两个 worker 路由 env 已随 0.43.0 死面删除，见上方 0.43.0 条目）。
 - **模型可见内部工具名**：`fusion_submit_result` → `swarm_submit_result`、
   `fusion_read_state` → `swarm_read_state`、`fusion_submit_verification` →
   `swarm_submit_verification`；`fusion_delegate` / `fusion_takeover` /
