@@ -2,7 +2,7 @@
 
 English | [简体中文](README.zh-CN.md)
 
-An all-in-one [Magpie](https://usemagpie.ai) page plugin for teams sharing a Magpie gateway: **self-service gateway keys (Email OTP & Feishu/Lark OAuth v3 PKCE)**, **built-in model/quota/health overview**, **model degradation email alert subscriptions**, and **scheduled fingerprint checks** — with **zero external npm dependencies** (runs natively on Bun and Node.js ≥ 22.5).
+An all-in-one [Magpie](https://usemagpie.ai) page plugin for teams sharing a Magpie gateway: **self-service gateway keys (Email OTP & Feishu/Lark OAuth PKCE)**, **built-in model/quota/health overview**, **model degradation email alert subscriptions**, and **scheduled fingerprint checks** — with **zero external npm dependencies** (runs natively on Bun and Node.js ≥ 22.5).
 
 ## Features
 
@@ -11,7 +11,7 @@ An all-in-one [Magpie](https://usemagpie.ai) page plugin for teams sharing a Mag
   - **Public Member Portal (`127.0.0.1:3497`, prefix `/_register`)**: Exposed behind Caddy / Nginx for team members. Admin routes are never mounted on this port.
 - **Unified Identity, External Approval & 1:N Multi-Key Management**
   - **Email OTP (Zero-Dependency SMTP)**: Built-in SMTPS (465) and STARTTLS (587) client supporting `AUTH PLAIN` / `AUTH LOGIN`, built-in test email sender, strict domain allowlist, `+` alias blocking, and per-email / per-IP rate limits.
-  - **Feishu / Lark OAuth v3 + PKCE (`S256`)**: Supports `state` cookie binding, enterprise email & tenant ID (`allowedTenantKeys`) verification, and one-click offboarding sync that disables **all** keys owned by resigned or frozen members.
+  - **Feishu / Lark OAuth + PKCE (`S256`)**: Supports `state` cookie binding, enterprise email & tenant ID (`allowedTenantKeys`) verification, and one-click offboarding sync that disables **all** keys owned by resigned or frozen members. Tokens are exchanged at the v2 endpoint, because v3 rejects correct PKCE verifiers with error 20049. Failed sign-ins are written to the audit log.
   - **External Email Approval Mode**: Internal domains and Feishu tenant members auto-pass, while external emails verify OTP and queue for manual admin approval with explicit Key Group and quota assignment.
   - **1:N Multi-Key Quotas**: Configure a global default key quota plus per-member overrides; members can self-issue labeled keys (e.g. `alice-work`, `alice-ci`) and rotate each key independently; admins can bind existing legacy gateway keys under a member.
 - **Native Magpie Key Groups Integration**
@@ -21,19 +21,20 @@ An all-in-one [Magpie](https://usemagpie.ai) page plugin for teams sharing a Mag
   - **Zero Plaintext Secret Storage**: Only `key_id` and masked previews are stored in SQLite; full `sk-magpie-key-...` values are returned once on creation or rotation.
 - **Built-in Model, Quota & Health Overview**
   - Logged-in members inspect their own permitted models & client restrictions, live subscription quota windows, **Model Fingerprint** history timelines (per-account breakdown, top candidate confidences, per-sample TTFT table), and **Pelican Lab** artwork archives — without manually pasting gateway keys.
-- **Model Degradation Email Alerts & Scheduled Fingerprint Checks**
-  - **Edge-Triggered Alerting with Cooldown**: Silent baseline seeding on first run, edge-triggered notifications for active-account fingerprint degradation (`suspect`), recovery (`match`), and Pelican inspection failures, with configurable cooldown.
-  - **Role-Scoped Delivery**: Admins receive full alerts with active upstream account details; members self-subscribe per model in the portal and only receive alerts for models their active keys are allowed to access (strictly enforcing `!@accountGroup` exclusions, never exposing upstream account names).
+- **Multi-Account Degradation Email Alerts, Scheduled Fingerprints & Built-in Per-Account Pelican Checks**
+  - **Per-Account Pool-Aware Alerting**: Silent baseline seeding on first run, edge-triggered alerts with cooldown across every active upstream account, distinguishing partial degradation (`1/2`) from full pool degradation (`2/2`), and suppressing misleading member recovery emails until all permitted active accounts recover.
+  - **Role-Scoped Delivery**: Admins receive full per-account status tables (real upstream accounts + predictions/errors); members self-subscribe per model in the portal and receive redacted pool scope (`Account #1 / #2`) strictly filtered by their active keys and `!@accountGroup` exclusions.
   - **Scheduled Fingerprint Runs**: Configure target models, cadence (hours), and per-active-account expansion to automatically invoke a local `@magpie-community/page-fingerprint` service over loopback (`127.0.0.1:3488`).
+  - **Built-in Per-Account Pelican Runner**: Runs scheduled or on-demand pelican animation benchmarks directly against the loopback Magpie gateway using `X-Magpie-Account` to pin every active upstream account, archives per-account HTML/SVG artworks locally, and feeds per-account failure/recovery alerts into the same notification engine.
 
 ## Optional Companion Plugins
 
-All portal, SMTP, OAuth, SQLite, alerting, and scheduling capabilities are built directly into this plugin with zero npm dependencies. Model test results are read from optional local plugins when installed:
+All portal, SMTP, OAuth, SQLite, alerting, scheduling, and per-account Pelican benchmark capabilities are built directly into this plugin with zero npm dependencies. Optional companion plugins add extra data sources when installed:
 
 | Companion Plugin | Role | Behavior if Not Installed |
 |---|---|---|
 | `@magpie-community/page-fingerprint` | Runs model fingerprint sampling (`127.0.0.1:3488`, writes `fingerprint/jobs/*.json`) | Fingerprint charts and scheduled fingerprint runs stay unavailable; all other features work normally |
-| Pelican Lab (`pelican-bench`) | Writes scheduled benchmark archives to `pelican-bench/monitor.json` | Pelican history and alerts are omitted; all other features work normally |
+| Pelican Lab (`pelican-bench`) | Optional legacy default-routed archives (`pelican-bench/monitor.json`), merged automatically if present | Not required — built-in per-account Pelican runner works standalone |
 
 ## Installation & Setup
 
